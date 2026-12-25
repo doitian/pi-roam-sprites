@@ -15,8 +15,15 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
-import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
-import { owner, type TestServer, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { ConversationChoice, ROOT_MAIN, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	owner,
+	TEST_MODEL_PROVIDER,
+	type TestServer,
+	testModelProvider,
+	testServer,
+} from "@earendil-works/pi-roam/v1/testing";
+import { offered } from "../plugin/model.ts";
 import { Spool } from "../plugin/spool.ts";
 
 const PLUGIN = fileURLToPath(new URL("../plugin", import.meta.url));
@@ -100,6 +107,45 @@ it("gives the jobs of one session name to one session, and to a new one once it 
 	await put("c.json", { ...job, id: "c", text: "Again." });
 	await done("c.json");
 	assert.notEqual(await session(), first);
+});
+
+it("sets a trigger's model and effort on its session, also on one already there", async () => {
+	await t.close(context);
+	t = await testServer({ plugins: [PLUGIN, TEST_MODEL_PROVIDER] }, context);
+	const by = await owner(t, context);
+	await testModelProvider(t, { workspace: await piOf(), by, name: "Mine", script: ["ok"] }, context);
+	await waitFor(async () => (await t.host.root(offered, context)).length === 2);
+	assert.deepEqual(JSON.parse((await ask("/models")).text)[0], { model: "faux-1", provider: "Mine", efforts: false });
+
+	const done = (name: string) => waitFor(async () => (await names("done")).includes(name));
+	const job = { from: "x", title: "x", text: "x", session: "s" };
+	const choice = async () => {
+		const [[, session]] = JSON.parse(await readFile(join(root, "sessions.json"), "utf8"));
+		const conversation = ROOT_MAIN;
+		return t.host.root(async (ctx) => {
+			const now = (await ctx.get(ConversationChoice, { session: sessionOf(session), conversation })).model.value;
+			return now === null ? null : [now.model, now.thinking];
+		}, context);
+	};
+	await put("a.json", { ...job, id: "a", model: "faux-thinking", effort: "high" });
+	await done("a.json");
+	assert.deepEqual(await choice(), ["faux-thinking", "high"]);
+	// The effort alone keeps the model; neither keeps both.
+	await put("b.json", { ...job, id: "b", effort: "low" });
+	await done("b.json");
+	assert.deepEqual(await choice(), ["faux-thinking", "low"]);
+	await put("c.json", { ...job, id: "c" });
+	await done("c.json");
+	assert.deepEqual(await choice(), ["faux-thinking", "low"]);
+	await put("d.json", { ...job, id: "d", model: "faux-1", provider: "Mine" });
+	await done("d.json");
+	assert.equal((await choice())?.[0], "faux-1");
+
+	// One Pi doesn't have isn't swapped for another: the job waits for its next try.
+	await put("e.json", { ...job, id: "e", model: "nope" });
+	await sleep(500);
+	assert.deepEqual(await names("inbox"), ["e.json"]);
+	assert.equal((await choice())?.[0], "faux-1");
 });
 
 it("tries a broken job again later, sets it aside with why, and holds up nobody", async () => {

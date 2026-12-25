@@ -4,6 +4,8 @@ node_modules/
 mise.local.toml
 .sprite
 config/triggers.json
+config/triggers.json.bak
+config/.triggers.base.json
 
 # credentials
 .env

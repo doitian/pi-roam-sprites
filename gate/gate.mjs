@@ -4,6 +4,7 @@
 //   gate.mjs hooks        public: takes webhooks on :8081 (POST /github, POST /hook/<name>)
 //   gate.mjs wake         private (Fly.io sign-in): on :8080, waits until Radius reaches this Pi and sends the browser there
 //   gate.mjs cron <name>  run by a Sprite automation: queues schedule <name>
+//   gate.mjs models       lists the models a trigger may name
 //   gate.mjs login        prints Radius's sign-in code; gate.mjs status  how the sign-in stands
 //
 // A job accepted is a file in `inbox/`, and the plugin in Pi Roam is told of it, so an answer never waits for Pi Roam to
@@ -246,6 +247,10 @@ switch (mode) {
 		console.log(`started ${job.id}`);
 		break;
 	}
+	case "models":
+		for (const { model, provider, efforts } of await ask("models", 30_000))
+			console.log(`${model}\t${provider}${efforts ? "\teffort" : ""}`);
+		break;
 	case "login":
 	case "status":
 		// Asleep, Pi Roam wouldn't hear that the code was approved.
@@ -253,6 +258,6 @@ switch (mode) {
 		console.log(JSON.stringify(await ask(mode === "login" ? "radius-login" : "radius-status", 30_000), null, 2));
 		break;
 	default:
-		console.error("usage: gate.mjs hooks | wake | cron <name> | login | status");
+		console.error("usage: gate.mjs hooks | wake | cron <name> | models | login | status");
 		process.exitCode = 1;
 }

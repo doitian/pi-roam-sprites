@@ -9,11 +9,15 @@ import { join } from "node:path";
 import { after, before, beforeEach, it } from "node:test";
 import { promisify } from "node:util";
 
+import { problemsOf } from "./triggers.mjs";
+
 const GATE = new URL("./gate.mjs", import.meta.url).pathname;
 const PORT = 18_081;
 const triggers = {
 	github: [{ repos: ["me/app"], events: ["issues.opened", "push"], prompt: "Triage it.", session: "{repo}#{number}" }],
-	hooks: { ci: { prompt: "Look at the build.", folder: "/work", session: "CI {branch}" } },
+	hooks: {
+		ci: { prompt: "Look at the build.", folder: "/work", session: "CI {branch}", model: "m-1", effort: "high" },
+	},
 	cron: { morning: { schedule: "0 9 * * *", prompt: "Good morning." } },
 };
 let root;
@@ -122,7 +126,8 @@ it("takes a hook with its secret only", async () => {
 	assert.equal((await call("ci", "h00k")).status, 202);
 	const names = await inbox();
 	assert.equal(names.length, 1);
-	assert.equal(JSON.parse(await readFile(join(root, "inbox", names[0]), "utf8")).session, "CI main");
+	const job = JSON.parse(await readFile(join(root, "inbox", names[0]), "utf8"));
+	assert.deepEqual([job.session, job.model, job.effort, job.provider], ["CI main", "m-1", "high", undefined]);
 });
 
 it("queues a schedule and ends once its session started", async () => {
@@ -131,6 +136,16 @@ it("queues a schedule and ends once its session started", async () => {
 	while (names.length === 0) names = await inbox();
 	await rename(join(root, "inbox", names[0]), join(root, "done", names[0]));
 	assert.match((await run).stdout, /^started cron-morning-/);
+});
+
+it("names what is wrong with a config", () => {
+	assert.deepEqual(problemsOf(triggers), []);
+	const wrong = { github: [{ prompt: "x", effort: "ultra" }], hooks: { a: { provider: "Radius" } } };
+	assert.deepEqual(problemsOf(wrong), [
+		"github[0]: effort is one of off, minimal, low, medium, high, xhigh, max",
+		"hooks.a has no prompt",
+		"hooks.a: provider needs a model",
+	]);
 });
 
 it("sends the browser to Radius once this Pi is online there", async () => {

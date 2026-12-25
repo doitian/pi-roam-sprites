@@ -92,8 +92,29 @@ export function cronJob(name, cron, now) {
 	};
 }
 
+/** The efforts a trigger may name: Pi's thinking levels. */
+export const EFFORTS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+/** What is wrong with `config`'s triggers, a line each; which models Pi has only Pi knows. */
+export function problemsOf(config) {
+	const named = (part) => Object.entries(config[part] ?? {}).map(([name, trigger]) => [`${part}.${name}`, trigger]);
+	const all = [
+		...(config.github ?? []).map((rule, at) => [`github[${at}]`, rule]),
+		...named("hooks"),
+		...named("cron"),
+	];
+	return all.flatMap(([where, { prompt, model, provider, effort }]) => [
+		...(typeof prompt === "string" && prompt !== "" ? [] : [`${where} has no prompt`]),
+		...(effort === undefined || EFFORTS.includes(effort) ? [] : [`${where}: effort is one of ${EFFORTS.join(", ")}`]),
+		...(model === undefined || (typeof model === "string" && model !== "")
+			? []
+			: [`${where}: model is a model's id`]),
+		...(provider === undefined || model !== undefined ? [] : [`${where}: provider needs a model`]),
+	]);
+}
+
 /**
- * Where `trigger`'s job goes: its folder, and its session's name with each `{field}` filled in from `fields`. An event
+ * Where `trigger`'s job goes and what answers it: its model, provider and effort, its folder, and its session's name with each `{field}` filled in from `fields`. An event
  * without one of the fields (a push has no number) gets a session of its own.
  */
 function placeOf(trigger, fields) {
@@ -104,7 +125,11 @@ function placeOf(trigger, fields) {
 		whole = false;
 		return "";
 	});
+	const { model, provider, effort } = trigger;
 	return {
+		...(model ? { model } : {}),
+		...(provider ? { provider } : {}),
+		...(effort ? { effort } : {}),
 		...(trigger.folder ? { folder: trigger.folder } : {}),
 		...(session && whole ? { session: session.slice(0, 200) } : {}),
 	};

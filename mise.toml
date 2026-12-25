@@ -9,6 +9,14 @@ ROAM_SPRITE = "roam"
 description = "Create or update the Sprite"
 run = "node scripts/deploy.mjs"
 
+[tasks.pull]
+description = "Take the triggers from the Sprite, where an agent may have changed them"
+run = "node scripts/pull.mjs"
+
+[tasks.models]
+description = "List the models a trigger may name"
+run = "fly sprites exec -o $ROAM_ORG -s $ROAM_SPRITE --no-port-forward -- bash -lc 'node ~/roam-sprite/gate/gate.mjs models'"
+
 [tasks.login]
 description = "Sign the Sprite's Pi in to Radius: prints a code to approve"
 run = "fly sprites exec -o $ROAM_ORG -s $ROAM_SPRITE --no-port-forward -- bash -lc 'node ~/roam-sprite/gate/gate.mjs login'"

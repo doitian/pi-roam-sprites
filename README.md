@@ -55,6 +55,12 @@ GitHub rules know `{repo}`, `{number}`, `{event}`, `{ref}` and `{sender}`; hooks
 An event without a field its name uses gets a session of its own. An event that comes while the agent works waits until it
 is done. Rename a session in Pi as you like: events still find it.
 
+**`model`** and **`effort`** say what answers, on any trigger; `mise run models` lists the models. `effort` is `off`,
+`minimal`, `low`, `medium`, `high`, `xhigh` or `max`; a model without that level uses the nearest it has. Each event sets
+them on its session, one already there too, over a choice made in Pi. What you leave out stays as the session has it: Pi's
+default in a new one. If several providers offer the model, `provider` names one. An event whose model Pi doesn't have
+ends in `failed/`: no other model takes its place.
+
 `folder` is where a new session works; it must exist on the Sprite. Without it the session gets a scratch folder.
 
 In GitHub, add a webhook with the address `https://hooks--roam--default--ORG.sprites.app/github` (check it against
@@ -69,6 +75,12 @@ A job that fails is tried again after 1, 5, 30 and 120 seconds, then set aside i
 **Beware of loops**: once an agent can comment on GitHub, its comment is an event too. Under your own account it counts as
 yours, so a rule on `issue_comment` would answer itself. Give the agent an account that isn't a collaborator, or leave
 that event out.
+
+## Changes made on the Sprite
+
+An agent there can edit `~/.roam-sprite/triggers.json`, and it counts from the next event. `mise run deploy` stops when it
+finds such a change: `mise run pull` takes it into `config/triggers.json` first. A schedule without a `schedule` field has
+its automation made elsewhere; deploying leaves that alone.
 
 ## Security
 

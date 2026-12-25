@@ -30,6 +30,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { keepAwake, pageOpen, RENEW_MS } from "./awake.ts";
+import { offered, setModel } from "./model.ts";
 import { spritePlugin } from "./plugin.ts";
 import { type Job, SessionNames, Spool } from "./spool.ts";
 
@@ -56,6 +57,7 @@ export default defineFacet((host) => {
 						queued.set();
 						return { answer: null };
 					}
+					if (name === "models") return { answer: await runtime.value.host.root(offered, BACKGROUND_CONTEXT) };
 					const command = COMMANDS.has(name) ? commands.value.get(name) : undefined;
 					return command === undefined ? undefined : { answer: await command.run(BACKGROUND_CONTEXT) };
 				});
@@ -140,6 +142,7 @@ async function listen(
 /** Gives `job` to its session's agent. */
 async function start(job: Job, names: SessionNames, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	const session = await sessionFor(job, names, ctx);
+	await setModel(session, job, ctx);
 	await (await ctx.get(SessionControl, { session })).send(
 		{
 			text: job.text,

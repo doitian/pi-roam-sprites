@@ -14,6 +14,10 @@ export type Job = {
 	readonly text: string;
 	/** The session it goes to, by the name its trigger gives it: made when absent. A session of its own when left out. */
 	readonly session?: string;
+	/** The model its session answers with, set before the job goes in; as the session has it when left out. */
+	readonly model?: string;
+	readonly provider?: string;
+	readonly effort?: string;
 	/** The folder a session made for it works in; a scratch folder when left out. */
 	readonly folder?: string;
 };

@@ -7,27 +7,23 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { problemsOf } from "../gate/triggers.mjs";
+import { BASE, fly, liveTriggers, ORG, SPRITE, sameJson, TARGET, TRIGGERS } from "./sprite.mjs";
 
-const ORG = process.env.ROAM_ORG;
-if (!ORG) throw new Error("Set ROAM_ORG to your Fly.io organization, in mise.local.toml (see README.md)");
-const SPRITE = process.env.ROAM_SPRITE ?? "roam";
 const ROOT = new URL("..", import.meta.url).pathname;
-const TARGET = ["-o", ORG, "-s", SPRITE];
 const PREFIX = "roam-";
 const GATE = "/home/sprite/roam-sprite/gate/gate.mjs";
 
 // Yours, so not in the repository: which repositories and prompts it names is nobody else's business.
-const TRIGGERS = join(ROOT, "config/triggers.json");
 if (!existsSync(TRIGGERS))
 	writeFileSync(TRIGGERS, `${JSON.stringify({ timezone: "UTC", github: [], hooks: {}, cron: {} }, null, "\t")}\n`);
 const triggers = JSON.parse(readFileSync(TRIGGERS, "utf8"));
 const crons = Object.entries(triggers.cron ?? {});
-for (const [name, { schedule, prompt }] of crons)
-	if (!/^[a-zA-Z0-9][\w-]{0,50}$/.test(name) || !schedule || !prompt)
-		throw new Error(`triggers.json: schedule "${name}" needs a plain name, a schedule and a prompt`);
+const problems = problemsOf(triggers);
+for (const [name] of crons)
+	if (!/^[a-zA-Z0-9][\w-]{0,50}$/.test(name)) problems.push(`cron.${name}: a name is letters, digits, - and _`);
+if (problems.length > 0) throw new Error(`config/triggers.json:\n${problems.join("\n")}`);
 
-const fly = (args, options = {}) =>
-	execFileSync("fly", ["sprites", ...args], { encoding: "utf8", stdio: ["ignore", "inherit", "inherit"], ...options });
 const read = (args) => JSON.parse(fly([...args, "--json"], { stdio: ["ignore", "pipe", "inherit"] }));
 const onSprite = (script) => fly(["exec", ...TARGET, "--no-port-forward", "--", "bash", "-lc", script]);
 const rows = (value) => (Array.isArray(value) ? value : (Object.values(value ?? {}).find(Array.isArray) ?? []));
@@ -35,6 +31,12 @@ const rows = (value) => (Array.isArray(value) ? value : (Object.values(value ?? 
 if (!rows(read(["list", "-o", ORG])).some(({ name }) => name === SPRITE)) {
 	console.log(`Creating Sprite ${SPRITE}`);
 	fly(["create", "-o", ORG, SPRITE, "--skip-console"]);
+} else {
+	// An agent on the Sprite may have changed its triggers since: they aren't overwritten unseen.
+	const live = liveTriggers();
+	const base = existsSync(BASE) ? JSON.parse(readFileSync(BASE, "utf8")) : undefined;
+	if (live !== undefined && !sameJson(live, triggers) && !sameJson(live, base))
+		throw new Error("The triggers on the Sprite were changed there. Run `mise run pull` to take them, then deploy.");
 }
 
 console.log("Installing");
@@ -48,6 +50,7 @@ try {
 	rmSync(archive, { force: true });
 }
 onSprite("set -e; d=$(mktemp -d); tar -xzf /tmp/roam-sprite.tgz -C $d; sh $d/scripts/install-on-sprite.sh; rm -rf $d");
+writeFileSync(BASE, JSON.stringify(triggers));
 
 console.log("Starting services");
 const service = (name, args, command) =>
@@ -63,7 +66,8 @@ console.log("Setting schedules");
 // Made anew each time: an automation's time zone can't be changed.
 for (const { name } of rows(read(["automations", "list", ...TARGET])))
 	if (name.startsWith(PREFIX)) fly(["automations", "delete", ...TARGET, name, "--yes"]);
-for (const [name, { schedule }] of crons)
+// One without a schedule has its automation made elsewhere, by hand or by an agent: that one is left alone.
+for (const [name, { schedule }] of crons.filter(([, cron]) => cron.schedule))
 	fly([
 		"automations",
 		"create",
