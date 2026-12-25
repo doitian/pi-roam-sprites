@@ -1,0 +1,129 @@
+// The queue the gate (`gate/gate.mjs`) writes and this plugin reads: one JSON file per job in `inbox/`. A job is moved
+// to `done/` once its session has its input, or to `failed/` after the last of `RETRY_MS`. It is on disk so a job
+// accepted while Pi Roam is still starting, or stopping, isn't lost.
+import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+/** A job as the gate writes it. */
+export type Job = {
+	readonly id: string;
+	/** Who the agent reads as the sender: "GitHub", "Schedule", a hook's name. */
+	readonly from: string;
+	/** The name of a session made for this job alone. */
+	readonly title: string;
+	readonly text: string;
+	/** The session it goes to, by the name its trigger gives it: made when absent. A session of its own when left out. */
+	readonly session?: string;
+	/** The folder a session made for it works in; a scratch folder when left out. */
+	readonly folder?: string;
+};
+
+/** The waits before each further try. Together they fit in the 5 minutes the gate holds the Sprite awake. */
+const RETRY_MS = [1_000, 5_000, 30_000, 120_000];
+
+export class Spool {
+	readonly #root: string;
+	readonly #retryMs: readonly number[];
+	/** The jobs that failed so far: how often, and when each is due again. */
+	readonly #failed = new Map<string, { readonly tries: number; readonly due: number }>();
+
+	constructor(root: string, retryMs: readonly number[] = RETRY_MS) {
+		this.#root = root;
+		this.#retryMs = retryMs;
+	}
+
+	async open(): Promise<void> {
+		for (const folder of ["inbox", "done", "failed"])
+			await mkdir(join(this.#root, folder), { recursive: true, mode: 0o700 });
+	}
+
+	/** Whether a job waits for another try. */
+	get retrying(): boolean {
+		return this.#failed.size > 0;
+	}
+
+	/**
+	 * Gives each job that is due to `start`, in the order they came. Answers in how many milliseconds the next failed one
+	 * is due, `undefined` when none waits.
+	 */
+	async drain(
+		start: (job: Job) => Promise<void>,
+		failed: (job: string, error: unknown) => void,
+	): Promise<number | undefined> {
+		for (const name of await this.#waiting()) {
+			const before = this.#failed.get(name);
+			if (before !== undefined && before.due > Date.now()) continue;
+			const from = join(this.#root, "inbox", name);
+			try {
+				await start(checked(JSON.parse(await readFile(from, "utf8"))));
+				await rename(from, join(this.#root, "done", name));
+				this.#failed.delete(name);
+			} catch (error) {
+				failed(name, error);
+				const tries = (before?.tries ?? 0) + 1;
+				const wait = this.#retryMs[tries - 1];
+				if (wait !== undefined) {
+					this.#failed.set(name, { tries, due: Date.now() + wait });
+					continue;
+				}
+				this.#failed.delete(name);
+				await writeFile(join(this.#root, "failed", `${name}.error.txt`), String(error), { mode: 0o600 });
+				await rename(from, join(this.#root, "failed", name));
+			}
+		}
+		if (this.#failed.size === 0) return undefined;
+		return Math.max(0, Math.min(...[...this.#failed.values()].map(({ due }) => due)) - Date.now());
+	}
+
+	async #waiting(): Promise<string[]> {
+		const inbox = join(this.#root, "inbox");
+		const names = (await readdir(inbox)).filter((name) => name.endsWith(".json") && !name.startsWith("."));
+		const jobs = await Promise.all(
+			names.map(async (name) => ({ name, at: (await stat(join(inbox, name))).mtimeMs })),
+		);
+		return jobs.sort((a, b) => a.at - b.at).map(({ name }) => name);
+	}
+}
+
+/** Which session each name a trigger gives stands for, kept in `sessions.json`. */
+export class SessionNames {
+	readonly #file: string;
+
+	constructor(root: string) {
+		this.#file = join(root, "sessions.json");
+	}
+
+	async get(name: string): Promise<string | undefined> {
+		return (await this.#read()).get(name);
+	}
+
+	async set(name: string, session: string): Promise<void> {
+		await this.#write((await this.#read()).set(name, session));
+	}
+
+	async delete(name: string): Promise<void> {
+		const names = await this.#read();
+		if (names.delete(name)) await this.#write(names);
+	}
+
+	async #write(names: Map<string, string>): Promise<void> {
+		await writeFile(`${this.#file}.new`, JSON.stringify([...names], null, 2), { mode: 0o600 });
+		await rename(`${this.#file}.new`, this.#file);
+	}
+
+	async #read(): Promise<Map<string, string>> {
+		try {
+			return new Map(JSON.parse(await readFile(this.#file, "utf8")) as [string, string][]);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === "ENOENT") return new Map();
+			throw error;
+		}
+	}
+}
+
+function checked(value: unknown): Job {
+	const job = value as Partial<Job> | null;
+	for (const field of ["id", "from", "title", "text"] as const)
+		if (typeof job?.[field] !== "string" || job[field] === "") throw new Error(`the job has no ${field}`);
+	return job as Job;
+}

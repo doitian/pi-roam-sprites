@@ -1,0 +1,21 @@
+node_modules/
+
+# yours: the organization, the Sprite in use, the repositories and prompts
+mise.local.toml
+.sprite
+config/triggers.json
+
+# credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.npmrc
+.netrc
+secrets.json
+
+*.log
+.DS_Store
+.claude/
+.pi/

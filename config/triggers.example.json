@@ -1,0 +1,24 @@
+{
+	"timezone": "UTC",
+	"github": [
+		{
+			"repos": ["octocat/example"],
+			"events": ["issues.opened", "issue_comment.created"],
+			"prompt": "Triage this issue: find the likely cause in the code and propose a fix. Don't push anything.",
+			"folder": "/home/sprite/work/example",
+			"session": "{repo}#{number}"
+		}
+	],
+	"hooks": {
+		"ci": {
+			"prompt": "A build reported its result. If it failed, find out why.",
+			"session": "CI"
+		}
+	},
+	"cron": {
+		"morning": {
+			"schedule": "0 9 * * MON-FRI",
+			"prompt": "Summarize what changed in my repositories since yesterday."
+		}
+	}
+}

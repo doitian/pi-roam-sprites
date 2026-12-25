@@ -1,0 +1,36 @@
+[tools]
+flyctl = "0.5.40"
+node = "26.15.1"
+
+[env]
+ROAM_SPRITE = "roam"
+
+[tasks.deploy]
+description = "Create or update the Sprite"
+run = "node scripts/deploy.mjs"
+
+[tasks.login]
+description = "Sign the Sprite's Pi in to Radius: prints a code to approve"
+run = "fly sprites exec -o $ROAM_ORG -s $ROAM_SPRITE --no-port-forward -- bash -lc 'node ~/roam-sprite/gate/gate.mjs login'"
+
+[tasks.status]
+description = "The Sprite's state and its Radius sign-in (wakes it)"
+run = [
+	"fly sprites info -o $ROAM_ORG $ROAM_SPRITE",
+	"fly sprites exec -o $ROAM_ORG -s $ROAM_SPRITE --no-port-forward -- bash -lc 'node ~/roam-sprite/gate/gate.mjs status'",
+]
+
+[tasks.secrets]
+description = "Print the webhooks' secrets"
+run = "fly sprites exec -o $ROAM_ORG -s $ROAM_SPRITE --no-port-forward -- cat /home/sprite/.roam-sprite/secrets.json"
+
+[tasks.upgrade]
+description = "Upgrade Pi Roam on the Sprite"
+run = [
+	"fly sprites exec -o $ROAM_ORG -s $ROAM_SPRITE --no-port-forward -- bash -lc 'curl -fsSL https://pi.dev/roam/install.sh | sh -s -- --upgrade --yes --no-enroll'",
+	"fly sprites services restart -o $ROAM_ORG -s $ROAM_SPRITE roam",
+]
+
+[tasks.test]
+description = "Check and test"
+run = ["npm run check", "npm test"]

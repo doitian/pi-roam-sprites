@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ian.sprite",
+	"version": "0.1.0",
+	"title": "Sprite host",
+	"description": "Runs this Pi on a Fly.io Sprite: starts sessions from webhooks and schedules, and keeps the Sprite awake while there is work."
+}
