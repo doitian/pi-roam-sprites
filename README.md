@@ -55,6 +55,11 @@ GitHub rules know `{repo}`, `{number}`, `{event}`, `{ref}` and `{sender}`; hooks
 An event without a field its name uses gets a session of its own. An event that comes while the agent works waits until it
 is done. Rename a session in Pi as you like: events still find it.
 
+**`prompt`** is sent with each event. **`initialPrompt`**, if there is one, goes before it: in a session the trigger names
+only the first time, and without `session` each time, as each event starts a session then. Put the standing instructions
+there and keep `prompt` short. A new session (the old one archived or deleted) has it again. So does one that hasn't had
+this text yet: when a second trigger shares the session, when you edit it, or when you add one to a session in use.
+
 **`model`** and **`effort`** say what answers, on any trigger; `mise run models` lists the models. `effort` is `off`,
 `minimal`, `low`, `medium`, `high`, `xhigh` or `max`; a model without that level uses the nearest it has. Each event sets
 them on its session, one already there too, over a choice made in Pi. What you leave out stays as the session has it: Pi's

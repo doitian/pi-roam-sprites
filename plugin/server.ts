@@ -32,7 +32,7 @@ import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/ses
 import { keepAwake, pageOpen, RENEW_MS } from "./awake.ts";
 import { offered, setModel } from "./model.ts";
 import { spritePlugin } from "./plugin.ts";
-import { type Job, SessionNames, Spool } from "./spool.ts";
+import { inputOf, type Job, Kept, Spool } from "./spool.ts";
 
 /** The commands of Pi Roam's own the gate may ask for over the socket. */
 const COMMANDS = new Set(["radius-pis", "radius-status", "radius-login"]);
@@ -44,7 +44,10 @@ export default defineFacet((host) => {
 		const runners = self.registry(WorkerRunners);
 		const commands = self.registry(ServerCommands);
 		const spool = new Spool(root);
-		const names = new SessionNames(root);
+		const kept: Memory = {
+			names: new Kept(join(root, "sessions.json")),
+			initials: new Kept(join(root, "initials.json")),
+		};
 		// Set by the gate's `drain` once it queued a job. The socket is open before the queue is first read, so a job
 		// whose `drain` found no socket is read then.
 		const queued = new Signal();
@@ -68,7 +71,7 @@ export default defineFacet((host) => {
 		self.onLive(async (ctx) => {
 			for (;;) {
 				const again = await spool.drain(
-					(job) => runtime.value.host.root((root) => start(job, names, root), ctx),
+					(job) => runtime.value.host.root((root) => start(job, kept, root), ctx),
 					(name, error) => reportError(`sprite: job ${name}`, error, ctx),
 				);
 				await queued.wait(again, ctx.abortSignal);
@@ -139,13 +142,23 @@ async function listen(
 	return server;
 }
 
+/** What the plugin remembers of the sessions. */
+type Memory = {
+	/** The session each name a trigger gives stands for. */
+	readonly names: Kept<string>;
+	/** The initial prompts each session has had, by their hashes. */
+	readonly initials: Kept<string[]>;
+};
+
 /** Gives `job` to its session's agent. */
-async function start(job: Job, names: SessionNames, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
+async function start(job: Job, { names, initials }: Memory, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	const session = await sessionFor(job, names, ctx);
 	await setModel(session, job, ctx);
+	const had = (await initials.get(session)) ?? [];
+	const { text, initial } = inputOf(job, had);
 	await (await ctx.get(SessionControl, { session })).send(
 		{
-			text: job.text,
+			text,
 			author: { kind: "plugin", plugin: spritePlugin.name, name: job.from },
 			requestId: job.id,
 			// An agent still at work on an earlier event finishes it first.
@@ -153,14 +166,16 @@ async function start(job: Job, names: SessionNames, ctx: Ctx<PiRoamPrincipal>): 
 		},
 		ctx,
 	);
+	// Once the agent has it: a send that failed sends it again.
 	if (job.session === undefined) await names.delete(ownName(job));
+	else if (initial !== undefined) await initials.set(session, [...had, initial]);
 }
 
 /** The name of a job's own session, kept until it has the job: a try after a failed send uses the session made before it. */
 const ownName = (job: Job) => `job:${job.id}`;
 
 /** The session `job` goes to: its name's while that one is there and not archived, else a new one, the owner's. */
-async function sessionFor(job: Job, names: SessionNames, ctx: Ctx<PiRoamPrincipal>): Promise<SessionId> {
+async function sessionFor(job: Job, names: Kept<string>, ctx: Ctx<PiRoamPrincipal>): Promise<SessionId> {
 	const things = await ctx.get(Things, {});
 	const name = job.session ?? ownName(job);
 	const kept = (await names.get(name)) as WorkspaceId | undefined;

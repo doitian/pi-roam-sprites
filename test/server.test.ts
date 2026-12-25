@@ -15,7 +15,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
-import { ConversationChoice, ROOT_MAIN, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentConversation, ConversationChoice, ROOT_MAIN, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	owner,
 	TEST_MODEL_PROVIDER,
@@ -23,8 +23,9 @@ import {
 	testModelProvider,
 	testServer,
 } from "@earendil-works/pi-roam/v1/testing";
+import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { offered } from "../plugin/model.ts";
-import { Spool } from "../plugin/spool.ts";
+import { inputOf, Spool } from "../plugin/spool.ts";
 
 const PLUGIN = fileURLToPath(new URL("../plugin", import.meta.url));
 
@@ -146,6 +147,65 @@ it("sets a trigger's model and effort on its session, also on one already there"
 	await sleep(500);
 	assert.deepEqual(await names("inbox"), ["e.json"]);
 	assert.equal((await choice())?.[0], "faux-1");
+});
+
+it("sends an initial prompt once in a named session, and again once it was archived", async () => {
+	await t.close(context);
+	t = await testServer({ plugins: [PLUGIN, TEST_MODEL_PROVIDER] }, context);
+	const by = await owner(t, context);
+	const pi = await piOf();
+	await testModelProvider(t, { workspace: pi, by, script: ["ok"] }, context);
+	await waitFor(async () => (await t.host.root(offered, context)).length === 2);
+	/** Every session's inputs, as its agent has them. */
+	const inputs = async () => {
+		const client = await t.client(by, context);
+		return client.root(async (ctx) => {
+			const said: string[] = [];
+			for (const session of made) {
+				const feed = await ctx.get(AgentConversation, { session: sessionOf(session), conversation: ROOT_MAIN });
+				const page = await withTicks(feed, "read")?.entries({ limit: 50, order: "ascending" }, ctx);
+				for (const entry of (page?.items ?? []) as EntryRecord[])
+					if (entry.kind === "pi.harness.input") said.push(JSON.stringify(entry.model));
+			}
+			return said;
+		}, context);
+	};
+	const made = new Set<WorkspaceId>();
+	const give = async (id: string, job: object) => {
+		await put(`${id}.json`, { id, from: "x", title: id, model: "faux-1", ...job });
+		await waitFor(async () => (await names("done")).includes(`${id}.json`));
+		for (const [, session] of JSON.parse(await readFile(join(root, "sessions.json"), "utf8"))) made.add(session);
+	};
+	await give("a", { session: "s", initial: "RULES-1", text: "EVENT-a" });
+	await give("b", { session: "s", initial: "RULES-1", text: "EVENT-b" });
+	// Another trigger's, or an edited one, in the same session.
+	await give("c", { session: "s", initial: "RULES-2", text: "EVENT-c" });
+	await give("d", { session: "s", initial: "RULES-1", text: "EVENT-d" });
+	await waitFor(async () => (await inputs()).length === 4);
+	const [a, b, c, d] = await inputs();
+	assert.match(a ?? "", /RULES-1\\n\\nEVENT-a/);
+	assert.doesNotMatch(b ?? "", /RULES/);
+	assert.match(c ?? "", /RULES-2\\n\\nEVENT-c/);
+	assert.doesNotMatch(d ?? "", /RULES/);
+
+	// Archived: the next event's session is new, and has it again.
+	const [first] = made;
+	await (await t.client(by, context)).root(async (ctx) => {
+		const here = await ctx.get(Workspace, { workspace: pi });
+		await withTicks(here, "move")?.archiveWorkspace({ workspace: first as WorkspaceId, archived: true }, ctx);
+	}, context);
+	made.clear();
+	await give("e", { session: "s", initial: "RULES-1", text: "EVENT-e" });
+	await waitFor(async () => (await inputs()).length === 1);
+	assert.match((await inputs())[0] ?? "", /RULES-1\\n\\nEVENT-e/);
+});
+
+it("puts the initial prompt before each job with a session of its own", () => {
+	const job = { id: "a", from: "x", title: "x", text: "EVENT", initial: "RULES" };
+	const { text, initial } = inputOf(job, []);
+	assert.equal(text, "RULES\n\nEVENT");
+	assert.equal(inputOf(job, [initial ?? ""]).text, "RULES\n\nEVENT");
+	assert.equal(inputOf({ ...job, session: "s" }, [initial ?? ""]).text, "EVENT");
 });
 
 it("tries a broken job again later, sets it aside with why, and holds up nobody", async () => {

@@ -16,7 +16,14 @@ const PORT = 18_081;
 const triggers = {
 	github: [{ repos: ["me/app"], events: ["issues.opened", "push"], prompt: "Triage it.", session: "{repo}#{number}" }],
 	hooks: {
-		ci: { prompt: "Look at the build.", folder: "/work", session: "CI {branch}", model: "m-1", effort: "high" },
+		ci: {
+			prompt: "Look at the build.",
+			initialPrompt: "You watch builds.",
+			folder: "/work",
+			session: "CI {branch}",
+			model: "m-1",
+			effort: "high",
+		},
 	},
 	cron: { morning: { schedule: "0 9 * * *", prompt: "Good morning." } },
 };
@@ -127,6 +134,8 @@ it("takes a hook with its secret only", async () => {
 	const names = await inbox();
 	assert.equal(names.length, 1);
 	const job = JSON.parse(await readFile(join(root, "inbox", names[0]), "utf8"));
+	assert.equal(job.initial, "You watch builds.");
+	assert.match(job.text, /^Look at the build\./);
 	assert.deepEqual([job.session, job.model, job.effort, job.provider], ["CI main", "m-1", "high", undefined]);
 });
 

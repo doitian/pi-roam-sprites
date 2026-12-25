@@ -1,6 +1,7 @@
 // The queue the gate (`gate/gate.mjs`) writes and this plugin reads: one JSON file per job in `inbox/`. A job is moved
 // to `done/` once its session has its input, or to `failed/` after the last of `RETRY_MS`. It is on disk so a job
 // accepted while Pi Roam is still starting, or stopping, isn't lost.
+import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -12,6 +13,8 @@ export type Job = {
 	/** The name of a session made for this job alone. */
 	readonly title: string;
 	readonly text: string;
+	/** What goes before the text: once in a session its trigger names, always in a session of the job's own. */
+	readonly initial?: string;
 	/** The session it goes to, by the name its trigger gives it: made when absent. A session of its own when left out. */
 	readonly session?: string;
 	/** The model its session answers with, set before the job goes in; as the session has it when left out. */
@@ -89,35 +92,46 @@ export class Spool {
 	}
 }
 
-/** Which session each name a trigger gives stands for, kept in `sessions.json`. */
-export class SessionNames {
+/**
+ * What the agent is sent for `job`, and the hash of the initial prompt in it (`undefined`: none in it). `had`: the hashes
+ * its session had before. By its text, so triggers that share a session each have theirs sent, and an edited one again.
+ */
+export function inputOf(job: Job, had: readonly string[]): { readonly text: string; readonly initial?: string } {
+	if (job.initial === undefined) return { text: job.text };
+	const initial = createHash("sha256").update(job.initial).digest("hex");
+	if (job.session !== undefined && had.includes(initial)) return { text: job.text };
+	return { text: `${job.initial}\n\n${job.text}`, initial };
+}
+
+/** A map kept in a file of its own, a JSON list of its entries. */
+export class Kept<V> {
 	readonly #file: string;
 
-	constructor(root: string) {
-		this.#file = join(root, "sessions.json");
+	constructor(file: string) {
+		this.#file = file;
 	}
 
-	async get(name: string): Promise<string | undefined> {
-		return (await this.#read()).get(name);
+	async get(key: string): Promise<V | undefined> {
+		return (await this.#read()).get(key);
 	}
 
-	async set(name: string, session: string): Promise<void> {
-		await this.#write((await this.#read()).set(name, session));
+	async set(key: string, value: V): Promise<void> {
+		await this.#write((await this.#read()).set(key, value));
 	}
 
-	async delete(name: string): Promise<void> {
-		const names = await this.#read();
-		if (names.delete(name)) await this.#write(names);
+	async delete(key: string): Promise<void> {
+		const map = await this.#read();
+		if (map.delete(key)) await this.#write(map);
 	}
 
-	async #write(names: Map<string, string>): Promise<void> {
-		await writeFile(`${this.#file}.new`, JSON.stringify([...names], null, 2), { mode: 0o600 });
+	async #write(map: Map<string, V>): Promise<void> {
+		await writeFile(`${this.#file}.new`, JSON.stringify([...map], null, 2), { mode: 0o600 });
 		await rename(`${this.#file}.new`, this.#file);
 	}
 
-	async #read(): Promise<Map<string, string>> {
+	async #read(): Promise<Map<string, V>> {
 		try {
-			return new Map(JSON.parse(await readFile(this.#file, "utf8")) as [string, string][]);
+			return new Map(JSON.parse(await readFile(this.#file, "utf8")) as [string, V][]);
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code === "ENOENT") return new Map();
 			throw error;

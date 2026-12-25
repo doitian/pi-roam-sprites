@@ -103,8 +103,11 @@ export function problemsOf(config) {
 		...named("hooks"),
 		...named("cron"),
 	];
-	return all.flatMap(([where, { prompt, model, provider, effort }]) => [
+	return all.flatMap(([where, { prompt, initialPrompt, model, provider, effort }]) => [
 		...(typeof prompt === "string" && prompt !== "" ? [] : [`${where} has no prompt`]),
+		...(initialPrompt === undefined || typeof initialPrompt === "string"
+			? []
+			: [`${where}: initialPrompt is a text`]),
 		...(effort === undefined || EFFORTS.includes(effort) ? [] : [`${where}: effort is one of ${EFFORTS.join(", ")}`]),
 		...(model === undefined || (typeof model === "string" && model !== "")
 			? []
@@ -114,7 +117,7 @@ export function problemsOf(config) {
 }
 
 /**
- * Where `trigger`'s job goes and what answers it: its model, provider and effort, its folder, and its session's name with each `{field}` filled in from `fields`. An event
+ * Where `trigger`'s job goes and what answers it: its initial prompt, its model, provider and effort, its folder, and its session's name with each `{field}` filled in from `fields`. An event
  * without one of the fields (a push has no number) gets a session of its own.
  */
 function placeOf(trigger, fields) {
@@ -125,8 +128,9 @@ function placeOf(trigger, fields) {
 		whole = false;
 		return "";
 	});
-	const { model, provider, effort } = trigger;
+	const { model, provider, effort, initialPrompt } = trigger;
 	return {
+		...(initialPrompt ? { initial: initialPrompt } : {}),
 		...(model ? { model } : {}),
 		...(provider ? { provider } : {}),
 		...(effort ? { effort } : {}),
