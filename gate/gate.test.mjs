@@ -36,7 +36,11 @@ const issue = (association) => ({
 async function start(mode, port, extra = {}) {
 	const gate = spawn(process.execPath, [GATE, mode], { env: { ...env, PORT: String(port), ...extra } });
 	gates.push(gate);
-	await new Promise((resolve) => gate.stdout.once("data", resolve));
+	// It ends before it listens when a gate of an interrupted run still has the port.
+	await new Promise((resolve, reject) => {
+		gate.stdout.once("data", resolve);
+		gate.once("exit", (code) => reject(new Error(`the gate ended (${code}): is port ${port} taken?`)));
+	});
 }
 
 async function github(payload, { event = "issues", delivery = "d1", secret = "s3cret" } = {}) {

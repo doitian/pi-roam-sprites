@@ -89,3 +89,7 @@ that event out.
 - `mise run status`, `mise run upgrade`, `mise run test`.
 - Jobs are files on the Sprite in `~/.roam-sprite/`: `inbox/`, `done/`, `failed/` (with the error). Kept 14 days.
 - An open Pi tab keeps the Sprite awake, and billed. `fly sprites spend-limit set roam 20` caps a month's cost.
+
+## License
+
+[Mozilla Public License 2.0](LICENSE)
