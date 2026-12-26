@@ -122,7 +122,11 @@ function look() {
 	const has = info.labels ?? [];
 	const live = remote({ paths: files.map(({ path }) => path) });
 	const changed = files.filter(({ path, text }) => live.files[path] !== text);
-	const automations = list(["automations", "list", ...TARGET]).filter(({ name }) => name.startsWith(PREFIX));
+	// Ours by what they run too: one made by hand for a job is as gone as the job.
+	const automations = list(["automations", "list", ...TARGET]).filter(
+		({ name, action }) =>
+			name.startsWith(PREFIX) || (action.argv ?? []).some((part) => part.includes("gate.mjs cron ")),
+	);
 	const same = (a, b) =>
 		a.name === b.name &&
 		`${a.when.expression} ${a.when.timezone}` === b.when &&

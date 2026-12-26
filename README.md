@@ -44,7 +44,7 @@ webhook secrets, and files agents wrote.
 
 - `mise run diff` shows what would change, `mise run apply` does it. Pi restarts only when this repository's code changed.
 - A file changed on the Sprite since stops `apply`. Bring the change into the playbook, then `mise run apply --overwrite`.
-- What you take out: a schedule, rule or webhook stops; a file, label or project stays on the Sprite.
+- What you take out: a schedule, rule or webhook stops (its Fly automation is removed, one made by hand for a job too); a file, label or project stays on the Sprite.
 - `mise run sessions` lists Pi's sessions, `mise run sessions delete <id>…` deletes them for good.
   `mise run projects delete <name>` deletes an empty project.
 - `PLAYBOOK=playbook/other.yaml mise run apply` works on another Sprite.
