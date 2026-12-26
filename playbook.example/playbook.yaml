@@ -35,8 +35,8 @@ files:
 #   initialPrompt  sent before it: once in a session that has a name, each time without `session`
 #   session        the session's name, made at the first event and used again; without it each event gets its own
 #   project        the project a new session goes in
-#   folder         where a new session works. A cron job has one of its own: <its project's folder>/<its name>, or
-#                  ~/cron/<its name>. For the others: its project's folder
+#   folder         where a new session works; else its project's folder, else a scratch folder. Give each job its own, so
+#                  they don't read each other's files
 #   model, provider, effort   what answers (`mise run models` lists them); effort is off, minimal, low, medium, high,
 #                  xhigh or max
 
@@ -47,6 +47,7 @@ cron: {}
 #    schedule: "0 9 * * MON-FRI"
 #    session: Morning
 #    project: bots
+#    folder: ~/bots/morning
 #    initialPrompt: { from: morning/initial-prompt.md }
 #    prompt: { from: morning/prompt.md }
 

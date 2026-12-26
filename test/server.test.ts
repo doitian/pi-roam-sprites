@@ -1,6 +1,6 @@
 // The plugin on a real server: a queued job becomes a session whose agent has the input, once.
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,14 +9,24 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
+	idOf,
 	sessionOf,
+	ThingsList,
+	until,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
-import { AgentConversation, ConversationChoice, ROOT_MAIN, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	AgentConversation,
+	AgentKind,
+	type AgentThingId,
+	ConversationChoice,
+	ROOT_MAIN,
+	SessionControl,
+} from "@earendil-works/pi-roam/v1/sessions";
 import {
 	owner,
 	TEST_MODEL_PROVIDER,
@@ -238,6 +248,34 @@ it("makes a session in the project its trigger names, and none when there is no 
 	await sleep(500);
 	assert.deepEqual(await names("inbox"), ["b.json"]);
 	assert.equal(JSON.parse(await readFile(join(root, "sessions.json"), "utf8")).length, 1);
+});
+
+it("starts a session without a folder in its project's, and without a project in a scratch folder", async () => {
+	await waitFor(async () => (await names(".")).includes("plugin.sock"));
+	const bots = join(await realpath(root), "bots");
+	await writeFile(join(root, "projects.json"), JSON.stringify([{ name: "bots", folder: bots }]));
+	await ask("/projects");
+	const folderOf = async (id: string, job: object) => {
+		await put(`${id}.json`, { id, from: "x", title: id, text: "x", session: id, ...job });
+		await waitFor(async () => (await names("done")).includes(`${id}.json`));
+		const session = new Map<string, WorkspaceId>(JSON.parse(await readFile(join(root, "sessions.json"), "utf8"))).get(
+			id,
+		);
+		return t.host.root(async (ctx) => {
+			const things = await ctx.get(ThingsList, {
+				workspace: session as WorkspaceId,
+				kind: AgentKind.name,
+				from: "",
+			});
+			const [row] = (await until(things.list, (list) => list.rows.length > 0, ctx)).rows;
+			const thing = idOf(AgentKind, row as NonNullable<typeof row>) as AgentThingId;
+			return (await ctx.get(AgentKind.contract, { workspace: session as WorkspaceId, thing })).location.value
+				?.folder;
+		}, context);
+	};
+	assert.equal(await folderOf("a", { project: "bots" }), bots);
+	assert.equal(await folderOf("b", { project: "bots", folder: join(bots, "b") }), join(bots, "b"));
+	assert.match((await folderOf("c", {})) ?? "", /\/scratch\//);
 });
 
 it("makes the playbook's projects once, one in another too", async () => {

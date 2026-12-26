@@ -83,11 +83,7 @@ export function checked(raw, folder) {
 		timezone: raw.timezone ?? "UTC",
 		github: (raw.github ?? []).map((rule, at) => placed(`github[${at}]`, rule)),
 		hooks: each("hooks", (name, hook) => placed(`hooks.${name}`, hook)),
-		// Each job works in a folder of its own, so none reads what another keeps.
-		cron: each("cron", (name, cron) => {
-			const at = projects.find((project) => project.name === cron?.project)?.folder ?? `${HOME}/cron`;
-			return { folder: `${at}/${name}`, ...placed(`cron.${name}`, cron) };
-		}),
+		cron: each("cron", (name, cron) => placed(`cron.${name}`, cron)),
 	};
 	for (const [at, rule] of triggers.github.entries())
 		known(`github[${at}].`, rule, ["repos", "events", "authors", ...TRIGGER]);

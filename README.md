@@ -88,9 +88,8 @@ ends in `failed/`: no other model takes its place.
 List it under `projects`, or make it in Pi: an event whose project isn't there ends in `failed/`. Without it the session is right below
 Global. A session already there stays where it is; move it in Pi and events still find it.
 
-`folder` is where a new session works. A cron job has a folder of its own when none is given, `<its project's folder>/<its
-name>` (`~/cron/<its name>` without a listed project), so jobs don't read each other's files. For other triggers it is the
-project's folder; it must exist on the Sprite. Without it the session gets a scratch folder.
+**`folder`** is where a new session works, made when missing. Without it: the project's folder, or Pi's scratch folder without
+`project` too. Give each cron job its own, such as `~/bots/morning`, so jobs don't read each other's files.
 
 In GitHub, add a webhook with the address `https://hooks--roam--default--ORG.sprites.app/github` (`mise run apply`
 prints yours), content type `application/json`, and the `github` secret from `mise run secrets`.

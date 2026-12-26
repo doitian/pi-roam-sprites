@@ -42,19 +42,6 @@ it("fills in the defaults and the home folder", () => {
 	assert.deepEqual(book.files, [{ path: "/home/sprite/a", text: "x", mode: 0o600 }]);
 });
 
-it("gives each cron job a folder of its own, in its project's when that is listed", () => {
-	const job = { schedule: "0 6 * * *", prompt: "Hi." };
-	const cron = {
-		a: { ...job, project: "bots" },
-		b: { ...job, project: "bots" },
-		c: job,
-		d: { ...job, folder: "~/here" },
-	};
-	const { triggers } = checked({ ...least, projects: [{ name: "bots", folder: "~/bots" }], cron }, "/");
-	const folders = Object.values(triggers.cron).map(({ folder }) => folder.replace("/home/sprite/", ""));
-	assert.deepEqual(folders, ["bots/a", "bots/b", "cron/c", "here"]);
-});
-
 it("reads prompts from files beside the playbook", () => {
 	const folder = mkdtempSync(join(tmpdir(), "playbook-"));
 	writeFileSync(join(folder, "rules.md"), "# Rules\n\nBe brief.\n");

@@ -41,16 +41,17 @@ nothing. Show the person the difference (`mise run diff`), bring what they want 
 | `timezone` | of all schedules, such as `Asia/Shanghai` |
 | `projects` | Pi's projects: `name` (`a/b`: b in a) and `folder`. Made when missing, never deleted |
 | `files` | path on the Sprite (`~/…`): the text, or `{ from: <file in playbook/>, mode: "0600" }` |
-| `cron.<name>` | `schedule` (five fields) and a trigger's fields. At most 10. Each works in a folder of its own, `<project's folder>/<name>`: leave `folder` out, and put its files there |
+| `cron.<name>` | `schedule` (five fields) and a trigger's fields. At most 10. |
 | `github[]` | `repos`, `events`, maybe `authors`, and a trigger's fields |
 | `hooks.<name>` | a trigger's fields; called at `/hook/<name>` |
 
 A trigger's fields: `prompt` (each time, required), `initialPrompt` (once in a session with a name), `session`, `project`,
-`folder`, `provider`, `model`, `effort`. README.md, "Triggers", has them in full.
+`folder` (else the project's, else a scratch folder), `provider`, `model`, `effort`. README.md, "Triggers", has them in full.
 
 - What is taken out of the playbook: a schedule, rule or webhook stops; a file, label or project stays on the Sprite.
 - `prompt` and `initialPrompt` take a text or `{ from: <file in playbook/> }`: a job's long ones and its scripts go in
   `playbook/<job>/`.
+- Give each cron job a `folder` of its own (`~/bots/<job>`), its files there too, so jobs stay out of each other's context.
 - Short text goes in a block (`|`). Quote schedules and anything with `{…}` or `*` at its start.
 - Rules that must hold at every run belong in `prompt` too: in a long session the initial prompt may get summarized.
 - Never put a secret in it. Accounts are reached through connectors (Fly.io dashboard) and MCP.
