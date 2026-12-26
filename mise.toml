@@ -13,6 +13,10 @@ run = "node scripts/deploy.mjs"
 description = "Take the triggers from the Sprite, where an agent may have changed them"
 run = "node scripts/pull.mjs"
 
+[tasks.connectors]
+description = "Take up the Sprite's MCP connectors now, without a restart"
+run = "fly sprites exec -o $ROAM_ORG -s $ROAM_SPRITE --no-port-forward -- bash -lc 'node ~/roam-sprite/gate/gate.mjs connectors'"
+
 [tasks.models]
 description = "List the models a trigger may name"
 run = "fly sprites exec -o $ROAM_ORG -s $ROAM_SPRITE --no-port-forward -- bash -lc 'node ~/roam-sprite/gate/gate.mjs models'"

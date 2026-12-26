@@ -85,6 +85,13 @@ A job that fails is tried again after 1, 5, 30 and 120 seconds, then set aside i
 yours, so a rule on `issue_comment` would answer itself. Give the agent an account that isn't a collaborator, or leave
 that event out.
 
+## MCP servers
+
+Every custom MCP connector the Sprite may use (Fly.io dashboard, Connectors) becomes an MCP server of all sessions, named
+after the connector. No address is configured: Pi's `mcp.json` is filled in from the Sprite's own list at each start, or at
+once with `mise run connectors`. Servers you add to that file yourself are kept. A connector that asks for a label needs it
+on the Sprite: `fly sprites labels add <label> <sprite>`.
+
 ## Changes made on the Sprite
 
 An agent there can edit `~/.roam-sprite/triggers.json`, and it counts from the next event. `mise run deploy` stops when it

@@ -5,6 +5,7 @@
 //   gate.mjs wake         private (Fly.io sign-in): on :8080, waits until Radius reaches this Pi and sends the browser there
 //   gate.mjs cron <name>  run by a Sprite automation: queues schedule <name>
 //   gate.mjs models       lists the models a trigger may name
+//   gate.mjs connectors   writes the Sprite's MCP connectors into Pi's mcp.json
 //   gate.mjs login        prints Radius's sign-in code; gate.mjs status  how the sign-in stands
 //
 // A job accepted is a file in `inbox/`, and the plugin in Pi Roam is told of it, so an answer never waits for Pi Roam to
@@ -17,6 +18,7 @@ import { createServer, request as httpRequest } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { writeConnectors } from "./connectors.mjs";
 import { cronJob, githubJob, hookJob, ruleFor, same, signed } from "./triggers.mjs";
 
 const ROOT = process.env.ROAM_SPRITE_HOME ?? join(homedir(), ".roam-sprite");
@@ -247,6 +249,9 @@ switch (mode) {
 		console.log(`started ${job.id}`);
 		break;
 	}
+	case "connectors":
+		console.log((await writeConnectors(join(homedir(), ".config/pi/server/default/mcp.json"))).join("\n"));
+		break;
 	case "models":
 		for (const { model, provider, efforts } of await ask("models", 30_000))
 			console.log(`${model}\t${provider}${efforts ? "\teffort" : ""}`);
@@ -258,6 +263,6 @@ switch (mode) {
 		console.log(JSON.stringify(await ask(mode === "login" ? "radius-login" : "radius-status", 30_000), null, 2));
 		break;
 	default:
-		console.error("usage: gate.mjs hooks | wake | cron <name> | models | login | status");
+		console.error("usage: gate.mjs hooks | wake | cron <name> | connectors | models | login | status");
 		process.exitCode = 1;
 }

@@ -55,7 +55,16 @@ writeFileSync(BASE, JSON.stringify(triggers));
 console.log("Starting services");
 const service = (name, args, command) =>
 	fly(["services", "register", ...TARGET, name, "--restart", "always", ...args, "--", ...command]);
-service("roam", ["--stop-grace", "20s"], ["/home/sprite/.local/bin/pi-roam", "server"]);
+service(
+	"roam",
+	["--stop-grace", "20s"],
+	[
+		"bash",
+		"-lc",
+		// Pi starts all the same when the connectors can't be read.
+		`node ${GATE} connectors; exec /home/sprite/.local/bin/pi-roam server`,
+	],
+);
 service("http", ["--port", "8080"], ["bash", "-lc", `exec node ${GATE} wake`]);
 service("hooks", ["--port", "8081"], ["bash", "-lc", `exec node ${GATE} hooks`]);
 for (const name of ["roam", "http", "hooks"]) fly(["services", "restart", ...TARGET, name]);
