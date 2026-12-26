@@ -20,6 +20,7 @@ const triggers = {
 			prompt: "Look at the build.",
 			initialPrompt: "You watch builds.",
 			folder: "/work",
+			project: "ops",
 			session: "CI {branch}",
 			model: "m-1",
 			effort: "high",
@@ -134,6 +135,7 @@ it("takes a hook with its secret only", async () => {
 	const names = await inbox();
 	assert.equal(names.length, 1);
 	const job = JSON.parse(await readFile(join(root, "inbox", names[0]), "utf8"));
+	assert.equal(job.project, "ops");
 	assert.equal(job.initial, "You watch builds.");
 	assert.match(job.text, /^Look at the build\./);
 	assert.deepEqual([job.session, job.model, job.effort, job.provider], ["CI main", "m-1", "high", undefined]);

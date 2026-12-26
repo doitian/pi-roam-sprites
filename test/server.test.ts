@@ -14,7 +14,8 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { Things } from "@earendil-works/pi-roam/v1/server";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, ConversationChoice, ROOT_MAIN, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	owner,
@@ -206,6 +207,31 @@ it("puts the initial prompt before each job with a session of its own", () => {
 	assert.equal(text, "RULES\n\nEVENT");
 	assert.equal(inputOf(job, [initial ?? ""]).text, "RULES\n\nEVENT");
 	assert.equal(inputOf({ ...job, session: "s" }, [initial ?? ""]).text, "EVENT");
+});
+
+it("makes a session in the project its trigger names, and none when there is no such project", async () => {
+	await waitFor(async () => (await names(".")).includes("plugin.sock"));
+	const by = { kind: "person", person: (await owner(t, context)).person } as const;
+	const pi = await piOf();
+	const inner = await t.host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const input = { folder: root };
+		const { workspace } = await makeWorkspace(things, Project, { workspace: pi, name: "team", input, by }, ctx);
+		return (await makeWorkspace(things, Project, { workspace, name: "bots", input, by }, ctx)).workspace;
+	}, context);
+	await put("a.json", { id: "a", from: "x", title: "a", text: "x", session: "s", project: "team/bots" });
+	await waitFor(async () => (await names("done")).includes("a.json"));
+	const [[, session]] = JSON.parse(await readFile(join(root, "sessions.json"), "utf8"));
+	const info = await t.host.root(
+		async (ctx) => (await ctx.get(Workspace, { workspace: session })).info.value,
+		context,
+	);
+	assert.equal(info.present && info.parent, inner);
+
+	await put("b.json", { id: "b", from: "x", title: "b", text: "x", session: "other", project: "nope" });
+	await sleep(500);
+	assert.deepEqual(await names("inbox"), ["b.json"]);
+	assert.equal(JSON.parse(await readFile(join(root, "sessions.json"), "utf8")).length, 1);
 });
 
 it("tries a broken job again later, sets it aside with why, and holds up nobody", async () => {

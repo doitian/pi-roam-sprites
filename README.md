@@ -66,7 +66,11 @@ them on its session, one already there too, over a choice made in Pi. What you l
 default in a new one. If several providers offer the model, `provider` names one. An event whose model Pi doesn't have
 ends in `failed/`: no other model takes its place.
 
-`folder` is where a new session works; it must exist on the Sprite. Without it the session gets a scratch folder.
+**`project`** puts a new session in a project, by its name in Pi (`"bots"`, or `"team/bots"` for one inside another).
+Make the project first: an event whose project isn't there ends in `failed/`. Without it the session is right below
+Global. A session already there stays where it is; move it in Pi and events still find it.
+
+`folder` is where a new session works, else its project's folder; it must exist on the Sprite. Without it the session gets a scratch folder.
 
 In GitHub, add a webhook with the address `https://hooks--roam--default--ORG.sprites.app/github` (check it against
 what `mise run deploy` prints), content type `application/json`, and the `github` secret from `mise run secrets`.

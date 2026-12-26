@@ -21,6 +21,8 @@ export type Job = {
 	readonly model?: string;
 	readonly provider?: string;
 	readonly effort?: string;
+	/** The project a session made for it goes in, by name (`a/b`: b in a); right below Global when left out. */
+	readonly project?: string;
 	/** The folder a session made for it works in; a scratch folder when left out. */
 	readonly folder?: string;
 };

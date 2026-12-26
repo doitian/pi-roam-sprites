@@ -17,6 +17,8 @@ import {
 	reportError,
 	type SessionId,
 	sessionOf,
+	until,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
@@ -171,6 +173,24 @@ async function start(job: Job, { names, initials }: Memory, ctx: Ctx<PiRoamPrinc
 	else if (initial !== undefined) await initials.set(session, [...had, initial]);
 }
 
+/** The workspace named `project` (see `Job`), Pi itself when left out. One that isn't there is an error, never made. */
+async function placeOf(project: string | undefined, ctx: Ctx<PiRoamPrincipal>): Promise<WorkspaceId> {
+	let place = await (await ctx.get(Things, {})).pi({}, ctx);
+	if (project === undefined) return place;
+	for (const name of project.split("/")) {
+		// The children are sent only while followed: one look, then let go.
+		const { children } = await ctx.get(Workspace, { workspace: place });
+		const { rows } = await until(children, () => true, ctx);
+		const found = rows.filter((row) => row.name === name && row.kind !== SessionWorkspace.name);
+		if (found.length !== 1)
+			throw new Error(
+				`Pi has ${found.length === 0 ? "no" : "more than one"} project "${name}" (project: "${project}")`,
+			);
+		place = (found[0] as (typeof found)[number]).workspace;
+	}
+	return place;
+}
+
 /** The name of a job's own session, kept until it has the job: a try after a failed send uses the session made before it. */
 const ownName = (job: Job) => `job:${job.id}`;
 
@@ -189,7 +209,7 @@ async function sessionFor(job: Job, names: Kept<string>, ctx: Ctx<PiRoamPrincipa
 		things,
 		SessionWorkspace,
 		{
-			workspace: await things.pi({}, ctx),
+			workspace: await placeOf(job.project, ctx),
 			name: (job.session ?? job.title).slice(0, 80),
 			input:
 				job.folder === undefined ? {} : { location: { kind: "folder", location: { machine, folder: job.folder } } },
