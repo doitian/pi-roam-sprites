@@ -8,7 +8,19 @@ import { parseDocument } from "yaml";
 import { problemsOf } from "../gate/triggers.mjs";
 
 export const HOME = "/home/sprite";
-const TOP = ["org", "sprite", "labels", "spendLimit", "timezone", "projects", "files", "github", "hooks", "cron"];
+const TOP = [
+	"org",
+	"sprite",
+	"labels",
+	"spendLimit",
+	"timezone",
+	"projects",
+	"repos",
+	"files",
+	"github",
+	"hooks",
+	"cron",
+];
 const TRIGGER = ["prompt", "initialPrompt", "session", "project", "folder", "provider", "model", "effort"];
 
 /** `path` on the Sprite, whole: `~` is the home folder there. */
@@ -47,16 +59,25 @@ export function checked(raw, folder) {
 	for (const { name, folder: at } of projects)
 		need(name && at.startsWith("/"), `projects: ${name} needs a name and a folder`);
 
+	const below = (path) => place(path).startsWith(`${HOME}/`) && !place(path).split("/").includes("..");
+	const repos = Object.entries(raw.repos ?? {}).map(([path, given]) => {
+		const repo = typeof given === "string" ? { url: given } : (given ?? {});
+		known(`repos ${path}: `, repo, ["url", "branch"]);
+		need(below(path), `repos ${path}: a path below ~`);
+		const url = URL.canParse(repo.url ?? "") ? new URL(repo.url) : undefined;
+		const open = url?.protocol === "https:" && url.username === "" && url.password === "";
+		need(open, `repos ${path}: the https address of a public repository`);
+		need(repo.branch === undefined || /^\w[\w./-]*$/.test(repo.branch), `repos ${path}: branch is a branch's name`);
+		return { path: place(path).replace(/\/+$/, ""), url: repo.url, branch: repo.branch };
+	});
+
 	const files = Object.entries(raw.files ?? {}).map(([path, given]) => {
 		const file = typeof given === "string" ? { text: given } : (given ?? {});
 		known(`files ${path}: `, file, ["text", "from", "mode"]);
 		const source = file.from === undefined ? undefined : resolve(folder, file.from);
 		need((file.text === undefined) !== (source === undefined), `files ${path}: either its text or from`);
 		need(source === undefined || existsSync(source), `files ${path}: there is no ${source}`);
-		need(
-			place(path).startsWith(`${HOME}/`) && !place(path).split("/").includes(".."),
-			`files ${path}: a path below ~`,
-		);
+		need(below(path), `files ${path}: a path below ~`);
 		need(file.mode === undefined || /^0?[0-7]{3}$/.test(file.mode), `files ${path}: mode is a text such as "0600"`);
 		const text = source && existsSync(source) ? readFileSync(source, "utf8") : (file.text ?? "");
 		return { path: place(path), text, mode: Number.parseInt(file.mode ?? "0644", 8) };
@@ -99,7 +120,7 @@ export function checked(raw, folder) {
 	need(validZone(triggers.timezone), `timezone: ${triggers.timezone} is none, such as Europe/London`);
 	problems.push(...problemsOf(triggers));
 	if (problems.length > 0) throw new Error(`The playbook:\n${problems.map((problem) => `- ${problem}`).join("\n")}`);
-	return { org: raw.org, sprite, labels, spendLimit: raw.spendLimit, projects, files, triggers };
+	return { org: raw.org, sprite, labels, spendLimit: raw.spendLimit, projects, repos, files, triggers };
 }
 
 function validZone(timeZone) {

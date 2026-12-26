@@ -42,6 +42,17 @@ it("fills in the defaults and the home folder", () => {
 	assert.deepEqual(book.files, [{ path: "/home/sprite/a", text: "x", mode: 0o600 }]);
 });
 
+it("takes public repositories only, at a path below ~", () => {
+	const repos = { "~/code/x/": "https://github.com/a/b.git", "~/y": { url: "https://example.com/y", branch: "next" } };
+	assert.deepEqual(checked({ ...least, repos }, "/").repos, [
+		{ path: "/home/sprite/code/x", url: "https://github.com/a/b.git", branch: undefined },
+		{ path: "/home/sprite/y", url: "https://example.com/y", branch: "next" },
+	]);
+	for (const url of ["git@github.com:a/b.git", "https://token@github.com/a/b.git", "file:///etc", "--upload-pack=x"])
+		assert.throws(() => checked({ ...least, repos: { "~/x": url } }, "/"), /public repository/);
+	assert.throws(() => checked({ ...least, repos: { "/etc/x": "https://github.com/a/b" } }, "/"), /below ~/);
+});
+
 it("reads prompts from files beside the playbook", () => {
 	const folder = mkdtempSync(join(tmpdir(), "playbook-"));
 	writeFileSync(join(folder, "rules.md"), "# Rules\n\nBe brief.\n");

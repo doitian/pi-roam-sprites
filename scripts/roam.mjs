@@ -60,9 +60,12 @@ const quietly = (script) => ask(["exec", ...TARGET, "--no-port-forward", "--no-s
 const rows = (value) => (Array.isArray(value) ? value : (Object.values(value ?? {}).find(Array.isArray) ?? []));
 const list = (args) => rows(JSON.parse(ask([...args, "--json"])));
 
-/** Runs `remote.mjs` on the Sprite with `input`; its answer. */
-function remote(input) {
-	const script = `const input = ${JSON.stringify(input)};\n${readFileSync(join(ROOT, "scripts/remote.mjs"), "utf8")}`;
+/** What the playbook's repositories need (`repos.mjs`); with `sync`, cloned and pulled. */
+const repositories = (sync) => (book.repos.length === 0 ? [] : remote({ repos: book.repos, sync }, "repos.mjs"));
+
+/** Runs `file` on the Sprite with `input`; its answer. */
+function remote(input, file = "remote.mjs") {
+	const script = `const input = ${JSON.stringify(input)};\n${readFileSync(join(ROOT, "scripts", file), "utf8")}`;
 	const answer = ask(
 		["exec", ...TARGET, "--no-port-forward", "--stdin", "--", "bash", "-lc", "node --input-type=module -"],
 		script,
@@ -113,6 +116,7 @@ function look() {
 			drifted: [],
 			dropped: [],
 			labels: book.labels,
+			repos: book.repos.map(({ path }) => ({ path, does: "clone" })),
 			extra: [],
 			stale: [],
 			missing: wanted,
@@ -140,6 +144,7 @@ function look() {
 		labels: book.labels.filter((label) => !has.includes(label)),
 		extra: has.filter((label) => !book.labels.includes(label)),
 		spend: book.spendLimit !== undefined && info.spend_limit?.amount_cents !== Math.round(book.spendLimit * 100),
+		repos: repositories(false),
 		stale: automations.filter((one) => !wanted.some((other) => same(one, other))),
 		missing: wanted.filter((one) => !automations.some((other) => same(other, one))),
 		live: live.files,
@@ -155,6 +160,7 @@ function show(now, inFull) {
 	if (now.spend || (!now.exists && book.spendLimit)) lines.push(`spend limit $${book.spendLimit} a month`);
 	for (const { path } of now.changed)
 		lines.push(`write ${path}${now.drifted.some((file) => file.path === path) ? "  (CHANGED ON THE SPRITE)" : ""}`);
+	for (const { path, does } of now.repos) if (does === "clone" || does === "pull") lines.push(`${does} ${path}`);
 	for (const { name } of now.stale)
 		if (!now.missing.some((one) => one.name === name)) lines.push(`remove schedule ${name}`);
 	for (const { name, when } of now.missing) lines.push(`schedule ${name}: ${when}`);
@@ -163,6 +169,7 @@ function show(now, inFull) {
 			? `${sprite} is as the playbook says.`
 			: `${sprite}:\n${lines.map((line) => `  ${line}`).join("\n")}`,
 	);
+	for (const { path, problem } of now.repos) if (problem) console.log(`  note: ${path} is left as it is: ${problem}`);
 	for (const label of now.extra)
 		console.log(`  note: label ${label} is on the Sprite and not in the playbook; it is left there`);
 	for (const path of now.dropped)
@@ -245,6 +252,10 @@ async function apply(overwrite) {
 		if (now.spend || (!now.exists && book.spendLimit))
 			fly(["spend-limit", "set", ...TARGET, String(book.spendLimit)]);
 		if (now.code) install();
+		// Before the files: one may go in a clone, and git clones into no folder with something in it.
+		for (const { path, does, problem } of repositories(true))
+			if (does !== "none")
+				console.log(problem ? `✗ ${path}: ${problem}` : `✓ ${does === "clone" ? "Cloned" : "Pulled"} ${path}`);
 		remote({ write: now.changed, all: files, hooks: Object.keys(triggers.hooks), code: codeHash() });
 		if (now.code) startServices();
 		for (const { name } of now.stale) fly(["automations", "delete", ...TARGET, name, "--yes"]);
