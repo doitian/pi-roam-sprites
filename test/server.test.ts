@@ -76,7 +76,13 @@ async function put(name: string, job: object): Promise<void> {
 }
 
 it("starts a session for a job and moves the job to done", async () => {
-	await put("a.json", { id: "a", from: "GitHub", title: "me/app#7", text: "Triage it.", folder: root });
+	await put("a.json", {
+		id: "a",
+		from: "GitHub",
+		title: "me/app#7",
+		text: "Triage it.",
+		folder: join(root, "new", "folder"),
+	});
 	await waitFor(async () => (await names("done")).includes("a.json"));
 	assert.deepEqual(await names("inbox"), []);
 	assert.equal(await readFile(join(root, "sessions.json"), "utf8"), "[]");
@@ -232,6 +238,62 @@ it("makes a session in the project its trigger names, and none when there is no 
 	await sleep(500);
 	assert.deepEqual(await names("inbox"), ["b.json"]);
 	assert.equal(JSON.parse(await readFile(join(root, "sessions.json"), "utf8")).length, 1);
+});
+
+it("makes the playbook's projects once, one in another too", async () => {
+	await waitFor(async () => (await names(".")).includes("plugin.sock"));
+	const projects = [
+		{ name: "team", folder: join(root, "team") },
+		{ name: "team/bots", folder: join(root, "bots") },
+	];
+	await writeFile(join(root, "projects.json"), JSON.stringify(projects));
+	assert.deepEqual(JSON.parse((await ask("/projects")).text), ["project team", "project team/bots"]);
+	assert.deepEqual(JSON.parse((await ask("/projects")).text), []);
+	await put("a.json", { id: "a", from: "x", title: "a", text: "x", project: "team/bots" });
+	await waitFor(async () => (await names("done")).includes("a.json"));
+});
+
+it("lists the sessions, archived ones too, and deletes one by its id and nothing else", async () => {
+	await waitFor(async () => (await names(".")).includes("plugin.sock"));
+	await writeFile(join(root, "projects.json"), JSON.stringify([{ name: "bots", folder: join(root, "bots") }]));
+	await ask("/projects");
+	for (const [id, project] of [
+		["a", "bots"],
+		["b", undefined],
+		["c", undefined],
+	] as const) {
+		await put(`${id}.json`, { id, from: "x", title: id, text: "x", session: id, project });
+		await waitFor(async () => (await names("done")).includes(`${id}.json`));
+	}
+	const list = async () =>
+		JSON.parse((await ask("/sessions")).text) as { id: WorkspaceId; name: string; place: string; state: string }[];
+	const idOf = async (name: string) => (await list()).find((one) => one.name === name)?.id as WorkspaceId;
+	const [b, c] = [await idOf("b"), await idOf("c")];
+	const person = await owner(t, context);
+	const pi = await piOf();
+	await (await t.client(person, context)).root(async (ctx) => {
+		const here = await ctx.get(Workspace, { workspace: pi });
+		await withTicks(here, "move")?.archiveWorkspace({ workspace: b, archived: true }, ctx);
+	}, context);
+	const shown = async () =>
+		(await list())
+			.map(({ name, place, state }) => `${place}/${name}${state === "archived" ? " archived" : ""}`)
+			.sort();
+	assert.deepEqual(await shown(), ["/b archived", "/c", "bots/a"]);
+	assert.equal((await ask(`/sessions/delete/${b}`)).text, '"b"');
+	assert.equal((await ask(`/sessions/delete/${c}`)).text, '"c"');
+	assert.deepEqual(await shown(), ["bots/a"]);
+	assert.match((await ask("/projects/delete/bots")).text, /isn't empty: 1/);
+	// Neither Pi nor a project is a session, nor is one gone.
+	for (const id of [pi, c, "bots"]) assert.equal((await ask(`/sessions/delete/${id}`)).status, 500);
+	assert.deepEqual(await shown(), ["bots/a"]);
+	// The trigger of a deleted session makes another.
+	await put("d.json", { id: "d", from: "x", title: "d", text: "x", session: "c" });
+	await waitFor(async () => (await names("done")).includes("d.json"));
+	assert.deepEqual(await shown(), ["/c", "bots/a"]);
+	await ask(`/sessions/delete/${await idOf("a")}`);
+	assert.equal((await ask("/projects/delete/bots")).text, '"bots"');
+	assert.match((await ask("/projects/delete/bots")).text, /no project/);
 });
 
 it("tries a broken job again later, sets it aside with why, and holds up nobody", async () => {

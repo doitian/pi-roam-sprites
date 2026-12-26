@@ -2,7 +2,7 @@
 // awake while a session works, and answers the gate over a private socket (whether Radius reaches this Pi, and the
 // sign-in to Radius).
 import { once } from "node:events";
-import { chmod, rm } from "node:fs/promises";
+import { chmod, mkdir, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -17,8 +17,6 @@ import {
 	reportError,
 	type SessionId,
 	sessionOf,
-	until,
-	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
@@ -34,6 +32,8 @@ import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/ses
 import { keepAwake, pageOpen, RENEW_MS } from "./awake.ts";
 import { offered, setModel } from "./model.ts";
 import { spritePlugin } from "./plugin.ts";
+import { makeProjects, placeOf } from "./projects.ts";
+import { deleteProject, deleteSession, listSessions } from "./sessions.ts";
 import { inputOf, type Job, Kept, Spool } from "./spool.ts";
 
 /** The commands of Pi Roam's own the gate may ask for over the socket. */
@@ -61,6 +61,19 @@ export default defineFacet((host) => {
 					if (name === "drain") {
 						queued.set();
 						return { answer: null };
+					}
+					if (name === "sessions") return { answer: await asOwner(runtime.value.host, listSessions) };
+					if (name.startsWith("sessions/delete/")) {
+						const id = name.slice("sessions/delete/".length);
+						return { answer: await asOwner(runtime.value.host, (ctx) => deleteSession(id, ctx)) };
+					}
+					if (name.startsWith("projects/delete/")) {
+						const project = decodeURIComponent(name.slice("projects/delete/".length));
+						return { answer: await asOwner(runtime.value.host, (ctx) => deleteProject(project, ctx)) };
+					}
+					if (name === "projects") {
+						const made = await runtime.value.host.root((ctx) => makeProjects(root, ctx), BACKGROUND_CONTEXT);
+						return { answer: made };
 					}
 					if (name === "models") return { answer: await runtime.value.host.root(offered, BACKGROUND_CONTEXT) };
 					const command = COMMANDS.has(name) ? commands.value.get(name) : undefined;
@@ -123,6 +136,12 @@ class Signal {
 	}
 }
 
+/** Runs `fn` as the Pi's owner: what only a person may see or do, held to the owner's roles as on Pi's page. */
+async function asOwner<T>(host: ServerRuntime["host"], fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
+	const person = await host.root(async (ctx) => (await ctx.get(Things, {})).owner({}, ctx), BACKGROUND_CONTEXT);
+	return host.root(fn, BACKGROUND_CONTEXT, { principal: { kind: "person", person, name: "" } });
+}
+
 /** Serves `run`'s answers at `path`, a socket only this user can open: `GET /<command>`. */
 async function listen(
 	path: string,
@@ -173,24 +192,6 @@ async function start(job: Job, { names, initials }: Memory, ctx: Ctx<PiRoamPrinc
 	else if (initial !== undefined) await initials.set(session, [...had, initial]);
 }
 
-/** The workspace named `project` (see `Job`), Pi itself when left out. One that isn't there is an error, never made. */
-async function placeOf(project: string | undefined, ctx: Ctx<PiRoamPrincipal>): Promise<WorkspaceId> {
-	let place = await (await ctx.get(Things, {})).pi({}, ctx);
-	if (project === undefined) return place;
-	for (const name of project.split("/")) {
-		// The children are sent only while followed: one look, then let go.
-		const { children } = await ctx.get(Workspace, { workspace: place });
-		const { rows } = await until(children, () => true, ctx);
-		const found = rows.filter((row) => row.name === name && row.kind !== SessionWorkspace.name);
-		if (found.length !== 1)
-			throw new Error(
-				`Pi has ${found.length === 0 ? "no" : "more than one"} project "${name}" (project: "${project}")`,
-			);
-		place = (found[0] as (typeof found)[number]).workspace;
-	}
-	return place;
-}
-
 /** The name of a job's own session, kept until it has the job: a try after a failed send uses the session made before it. */
 const ownName = (job: Job) => `job:${job.id}`;
 
@@ -204,6 +205,7 @@ async function sessionFor(job: Job, names: Kept<string>, ctx: Ctx<PiRoamPrincipa
 		const [found] = await things.archivedOf({ workspaces: [kept] }, ctx);
 		if (found?.archived === false) return sessionOf(kept);
 	}
+	if (job.folder !== undefined) await mkdir(job.folder, { recursive: true });
 	const machine = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value as MachineId;
 	const { workspace } = await makeWorkspace(
 		things,

@@ -6,6 +6,9 @@
 //   gate.mjs cron <name>  run by a Sprite automation: queues schedule <name>
 //   gate.mjs models       lists the models a trigger may name
 //   gate.mjs connectors   writes the Sprite's MCP connectors into Pi's mcp.json
+//   gate.mjs projects     makes the projects of `projects.json` that Pi doesn't have; `projects delete <name>`
+//                         deletes an empty one
+//   gate.mjs sessions     lists Pi's sessions; `sessions delete <id>…` deletes them for good
 //   gate.mjs login        prints Radius's sign-in code; gate.mjs status  how the sign-in stands
 //
 // A job accepted is a file in `inbox/`, and the plugin in Pi Roam is told of it, so an answer never waits for Pi Roam to
@@ -252,6 +255,26 @@ switch (mode) {
 	case "connectors":
 		console.log((await writeConnectors(join(homedir(), ".config/pi/server/default/mcp.json"))).join("\n"));
 		break;
+	case "sessions": {
+		if (name === "delete") {
+			for (const id of process.argv.slice(4))
+				console.log(`deleted "${await ask(`sessions/delete/${encodeURIComponent(id)}`, 30_000)}"`);
+			break;
+		}
+		for (const { id, name: title, place, state, active } of await ask("sessions", 30_000)) {
+			const when = active === 0 ? "" : new Date(active).toISOString().slice(0, 16).replace("T", " ");
+			console.log([id, state.padEnd(8), when.padEnd(16), `${place === "" ? "" : `${place} / `}${title}`].join("  "));
+		}
+		break;
+	}
+	case "projects":
+		if (name === "delete") {
+			const project = process.argv[4] ?? "";
+			console.log(`deleted project "${await ask(`projects/delete/${encodeURIComponent(project)}`, 30_000)}"`);
+			break;
+		}
+		for (const made of await ask("projects", 30_000)) console.log(made);
+		break;
 	case "models":
 		for (const { model, provider, efforts } of await ask("models", 30_000))
 			console.log(`${model}\t${provider}${efforts ? "\teffort" : ""}`);
@@ -263,6 +286,8 @@ switch (mode) {
 		console.log(JSON.stringify(await ask(mode === "login" ? "radius-login" : "radius-status", 30_000), null, 2));
 		break;
 	default:
-		console.error("usage: gate.mjs hooks | wake | cron <name> | connectors | models | login | status");
+		console.error(
+			"usage: gate.mjs hooks | wake | cron <name> | connectors | projects [delete <name>] | sessions [delete <id>…] | models | login | status",
+		);
 		process.exitCode = 1;
 }

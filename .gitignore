@@ -1,11 +1,9 @@
 node_modules/
 
-# yours: the organization, the Sprite in use, the repositories and prompts
+# yours: the playbook with all it brings, a repository of its own, and local settings
+/playbook/
 mise.local.toml
 .sprite
-config/triggers.json
-config/triggers.json.bak
-config/.triggers.base.json
 
 # credentials
 .env

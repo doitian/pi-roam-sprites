@@ -2,47 +2,65 @@
 flyctl = "0.5.40"
 node = "26.15.1"
 
-[env]
-ROAM_SPRITE = "roam"
+# Every task works on the Sprite of playbook/playbook.yaml, or of the file PLAYBOOK names.
 
-[tasks.deploy]
-description = "Create or update the Sprite"
-run = "node scripts/deploy.mjs"
+[tasks.install]
+hide = true
+run = "npm install --ignore-scripts --no-audit --no-fund"
+sources = ["package.json", "package-lock.json"]
+outputs = ["node_modules/.package-lock.json"]
 
-[tasks.pull]
-description = "Take the triggers from the Sprite, where an agent may have changed them"
-run = "node scripts/pull.mjs"
+[tasks.diff]
+description = "Show what applying the playbook would change"
+depends = ["install"]
+run = "node scripts/roam.mjs diff"
 
-[tasks.connectors]
-description = "Take up the Sprite's MCP connectors now, without a restart"
-run = "fly sprites exec -o $ROAM_ORG -s $ROAM_SPRITE --no-port-forward -- bash -lc 'node ~/roam-sprite/gate/gate.mjs connectors'"
-
-[tasks.models]
-description = "List the models a trigger may name"
-run = "fly sprites exec -o $ROAM_ORG -s $ROAM_SPRITE --no-port-forward -- bash -lc 'node ~/roam-sprite/gate/gate.mjs models'"
+[tasks.apply]
+description = "Make the Sprite as the playbook says (--overwrite: also files changed there)"
+depends = ["install"]
+run = "node scripts/roam.mjs apply"
 
 [tasks.login]
 description = "Sign the Sprite's Pi in to Radius: prints a code to approve"
-run = "fly sprites exec -o $ROAM_ORG -s $ROAM_SPRITE --no-port-forward -- bash -lc 'node ~/roam-sprite/gate/gate.mjs login'"
+depends = ["install"]
+run = "node scripts/roam.mjs login"
 
 [tasks.status]
 description = "The Sprite's state and its Radius sign-in (wakes it)"
-run = [
-	"fly sprites info -o $ROAM_ORG $ROAM_SPRITE",
-	"fly sprites exec -o $ROAM_ORG -s $ROAM_SPRITE --no-port-forward -- bash -lc 'node ~/roam-sprite/gate/gate.mjs status'",
-]
+depends = ["install"]
+run = "node scripts/roam.mjs status"
+
+[tasks.models]
+description = "List the models a trigger may name"
+depends = ["install"]
+run = "node scripts/roam.mjs models"
+
+[tasks.sessions]
+description = "List Pi's sessions; `mise run sessions delete <id>…` deletes them for good"
+depends = ["install"]
+run = "node scripts/roam.mjs sessions"
+
+[tasks.projects]
+description = "`mise run projects delete <name>` deletes an empty project from Pi"
+depends = ["install"]
+run = "node scripts/roam.mjs projects"
 
 [tasks.secrets]
 description = "Print the webhooks' secrets"
-run = "fly sprites exec -o $ROAM_ORG -s $ROAM_SPRITE --no-port-forward -- cat /home/sprite/.roam-sprite/secrets.json"
+depends = ["install"]
+run = "node scripts/roam.mjs secrets"
+
+[tasks.connectors]
+description = "Take up the Sprite's MCP connectors now, without a restart"
+depends = ["install"]
+run = "node scripts/roam.mjs connectors"
 
 [tasks.upgrade]
 description = "Upgrade Pi Roam on the Sprite"
-run = [
-	"fly sprites exec -o $ROAM_ORG -s $ROAM_SPRITE --no-port-forward -- bash -lc 'curl -fsSL https://pi.dev/roam/install.sh | sh -s -- --upgrade --yes --no-enroll'",
-	"fly sprites services restart -o $ROAM_ORG -s $ROAM_SPRITE roam",
-]
+depends = ["install"]
+run = "node scripts/roam.mjs upgrade"
 
 [tasks.test]
-description = "Check and test"
+description = "Check and test the code"
+depends = ["install"]
 run = ["npm run check", "npm test"]

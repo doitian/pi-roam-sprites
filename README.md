@@ -13,25 +13,43 @@ arrives, and on a schedule.
 
 ## Set up
 
-1. Turn on Sprites for the organization: <https://fly.io/dashboard/ORG/sprites>.
-2. Name your organization in `mise.local.toml` (not committed):
+1. Turn on Sprites for your Fly.io organization: <https://fly.io/dashboard/ORG/sprites>.
+2. Get this repository and [mise](https://mise.jdx.dev), then:
 
-   ```toml
-   [env]
-   ROAM_ORG = "ORG"
+   ```sh
+   mise trust && mise install
+   fly auth login
+   cp -R playbook.example playbook   # or git clone <your playbook's repository> playbook
+   $EDITOR playbook/playbook.yaml    # set org, and what else you like
+   mise run apply
+   mise run login                    # a code to approve: signs Pi in to Radius
    ```
 
-   Then `mise install`, `fly auth login` and `mise run deploy`. It prints the wake address. Bookmark it.
-3. `mise run login` prints a code: approve it to sign the Pi in to Radius. Remote access is already on.
-4. Open the wake address, and in Pi choose a model in Global's session defaults. Sessions from webhooks and schedules
-   use it.
+3. Open the address `apply` prints, and in Pi sign in to a model provider and choose a model in Global's session defaults.
+   Bookmark the address: it wakes your Pi.
+
+Or give an agent this, in a checkout: *Set up my Sprite with this repository. Read AGENTS.md, make me a playbook and
+apply it.*
 
 **A sleeping Pi shows offline in Radius and can't be woken from there**: Radius reaches a Pi only over a connection the
-Pi opens, which sleep ends. Open the wake address instead.
+Pi opens, which sleep ends. Open the address instead.
+
+## The playbook
+
+`playbook/playbook.yaml` says all of your Sprite: name, labels, spend limit, projects, files and triggers.
+`playbook.example/` shows every field. Files and prompts it takes `from` lie beside it. The folder `playbook/` is yours
+and Git ignores it here: make it a private repository of its own (`cd playbook && git init`), and on another computer
+clone that one to `playbook/`. With it, `mise run apply` makes the same Sprite again from nothing. What it can't bring back: sessions, sign-ins,
+webhook secrets, and files agents wrote.
+
+- `mise run diff` shows what would change, `mise run apply` does it. Pi restarts only when this repository's code changed.
+- A file changed on the Sprite since stops `apply`. Bring the change into the playbook, then `mise run apply --overwrite`.
+- What you take out: a schedule, rule or webhook stops; a file, label or project stays on the Sprite.
+- `mise run sessions` lists Pi's sessions, `mise run sessions delete <id>…` deletes them for good.
+  `mise run projects delete <name>` deletes an empty project.
+- `PLAYBOOK=playbook/other.yaml mise run apply` works on another Sprite.
 
 ## Triggers
-
-Edit `config/triggers.json` (yours, not committed; the first deploy makes an empty one; see `config/triggers.example.json`), then `mise run deploy`.
 
 - **`github`**: the first rule matching `repos` and `events` (`issues` or `issues.opened`) starts a session. By default
   only events written by the repository's owner, members and collaborators count. `"authors": ["*"]` takes anyone's:
@@ -39,7 +57,7 @@ Edit `config/triggers.json` (yours, not committed; the first deploy makes an emp
   (`workflow_run`) need it too.
 - **`hooks`**: `curl -X POST -H "x-hook-secret: …" -d '{…}' https://…/hook/<name>`. An `x-delivery-id` header makes a
   retry count once.
-- **`cron`**: five fields, in `timezone`. A Sprite holds 10 automations.
+- **`cron`**: `schedule` in five fields, in the playbook's `timezone`. A Sprite holds 10 automations.
 
 **`session`** names the session a trigger's events go to. It is made at the first event and used again for the next ones;
 once you archive or delete it, the next event makes a new one. Triggers with the same name share a session. Without
@@ -67,13 +85,15 @@ default in a new one. If several providers offer the model, `provider` names one
 ends in `failed/`: no other model takes its place.
 
 **`project`** puts a new session in a project, by its name in Pi (`"bots"`, or `"team/bots"` for one inside another).
-Make the project first: an event whose project isn't there ends in `failed/`. Without it the session is right below
+List it under `projects`, or make it in Pi: an event whose project isn't there ends in `failed/`. Without it the session is right below
 Global. A session already there stays where it is; move it in Pi and events still find it.
 
-`folder` is where a new session works, else its project's folder; it must exist on the Sprite. Without it the session gets a scratch folder.
+`folder` is where a new session works. A cron job has a folder of its own when none is given, `<its project's folder>/<its
+name>` (`~/cron/<its name>` without a listed project), so jobs don't read each other's files. For other triggers it is the
+project's folder; it must exist on the Sprite. Without it the session gets a scratch folder.
 
-In GitHub, add a webhook with the address `https://hooks--roam--default--ORG.sprites.app/github` (check it against
-what `mise run deploy` prints), content type `application/json`, and the `github` secret from `mise run secrets`.
+In GitHub, add a webhook with the address `https://hooks--roam--default--ORG.sprites.app/github` (`mise run apply`
+prints yours), content type `application/json`, and the `github` secret from `mise run secrets`.
 
 ## How an event travels
 
@@ -90,13 +110,7 @@ that event out.
 Every custom MCP connector the Sprite may use (Fly.io dashboard, Connectors) becomes an MCP server of all sessions, named
 after the connector. No address is configured: Pi's `mcp.json` is filled in from the Sprite's own list at each start, or at
 once with `mise run connectors`. Servers you add to that file yourself are kept. A connector that asks for a label needs it
-on the Sprite: `fly sprites labels add <label> <sprite>`.
-
-## Changes made on the Sprite
-
-An agent there can edit `~/.roam-sprite/triggers.json`, and it counts from the next event. `mise run deploy` stops when it
-finds such a change: `mise run pull` takes it into `config/triggers.json` first. A schedule without a `schedule` field has
-its automation made elsewhere; deploying leaves that alone.
+on the Sprite: `labels` in the playbook.
 
 ## Security
 
@@ -108,8 +122,8 @@ its automation made elsewhere; deploying leaves that alone.
   everyone invited, not only people who can push: name `"authors": ["OWNER"]` for less.
 - **The webhook address is public.** Unsigned calls are refused, but each still wakes the Sprite. Set a spend limit;
   at the limit the Sprite stops until you raise it or the month ends.
-- Secrets are made on the Sprite and stay there. To replace one, remove it from `~/.roam-sprite/secrets.json` there, deploy
-  again and give GitHub the new one.
+- Secrets are made on the Sprite and stay there. To replace one, remove it from `~/.roam-sprite/secrets.json` there, change
+  something in the playbook, apply it and give GitHub the new one.
 - Payloads are kept on the Sprite for 14 days, private repositories' too, and cleaned up as events arrive.
 
 ## Look after it

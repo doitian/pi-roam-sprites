@@ -1,0 +1,68 @@
+# A Sprite with Pi Roam, whole. Copy this folder to playbook/, make it yours and run `mise run apply`:
+#
+#   cp -R playbook.example playbook
+#
+# playbook/ is your own and Git ignores it there: make it a private repository. `from` names a file beside this one.
+
+# Your Fly.io organization, as in https://fly.io/dashboard/<org>.
+org: my-org
+# The Sprite's name; it is made when there is none.
+sprite: roam
+# Labels on the Sprite. A connector in the Fly.io dashboard can ask for one, such as allow:composio.
+labels: []
+# US dollars a month. The Sprite stops there until you raise it or the month ends.
+spendLimit: 20
+
+# The time zone of every schedule below.
+timezone: Europe/London
+
+# Projects in Pi: a name and the folder their sessions work in. "team/bots" is bots inside team. Made when missing.
+projects:
+  - name: bots
+    folder: ~/bots
+
+# Files on the Sprite: the text itself, or `from` a file in playbook/. ~/.config/pi/AGENTS.md is read by every session.
+# No secrets here: use connectors.
+files:
+  ~/.config/pi/AGENTS.md:
+    from: pi/AGENTS.md
+  # ~/bots/morning/report.py:
+  #   from: morning/report.py
+  #   mode: "0755"
+
+# What every trigger may say:
+#   prompt         sent with each event (required): the text, or { from: morning/prompt.md }
+#   initialPrompt  sent before it: once in a session that has a name, each time without `session`
+#   session        the session's name, made at the first event and used again; without it each event gets its own
+#   project        the project a new session goes in
+#   folder         where a new session works. A cron job has one of its own: <its project's folder>/<its name>, or
+#                  ~/cron/<its name>. For the others: its project's folder
+#   model, provider, effort   what answers (`mise run models` lists them); effort is off, minimal, low, medium, high,
+#                  xhigh or max
+
+# Schedules, in five fields: minute, hour, day of month, month, day of week. At most 10.
+# To use this one, take the # off and the {} away.
+cron: {}
+#  morning:
+#    schedule: "0 9 * * MON-FRI"
+#    session: Morning
+#    project: bots
+#    initialPrompt: { from: morning/initial-prompt.md }
+#    prompt: { from: morning/prompt.md }
+
+# GitHub events: the first rule that names the repository and the event ("issues" or "issues.opened") takes it.
+# Only what owners, members and collaborators wrote counts, unless `authors` says otherwise. See README.md, "Security".
+github: []
+#  - repos: [octocat/example]
+#    events: [issues.opened, issue_comment.created]
+#    session: "{repo}#{number}"
+#    project: bots
+#    initialPrompt: |
+#      You triage this repository's issues: find the likely cause and propose a fix. Don't push anything.
+#    prompt: Look at this event.
+
+# Webhooks of your own, at /hook/<name> with the header x-hook-secret.
+hooks: {}
+#  ci:
+#    session: CI
+#    prompt: A build reported its result. If it failed, find out why.
