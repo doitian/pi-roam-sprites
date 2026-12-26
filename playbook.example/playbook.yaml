@@ -21,10 +21,11 @@ projects:
   - name: bots
     folder: ~/bots
 
-# Public repositories: where, and the https address, or { url: …, branch: … }. `mise run apply` clones what is missing and
+# Public repositories: where, and owner/name on GitHub or any https address; for a branch,
+# { url: …, branch: … }. `mise run apply` clones what is missing and
 # pulls what is there. A clone with work of its own is left as it is.
 repos: {}
-#  ~/codebase/example: https://github.com/octocat/Hello-World.git
+#  ~/codebase/example: octocat/Hello-World
 
 # Files on the Sprite: the text itself, or `from` a file in playbook/. ~/.config/pi/AGENTS.md is read by every session.
 # No secrets here: use connectors.

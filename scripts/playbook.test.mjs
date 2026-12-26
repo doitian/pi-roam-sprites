@@ -48,7 +48,20 @@ it("takes public repositories only, at a path below ~", () => {
 		{ path: "/home/sprite/code/x", url: "https://github.com/a/b.git", branch: undefined },
 		{ path: "/home/sprite/y", url: "https://example.com/y", branch: "next" },
 	]);
-	for (const url of ["git@github.com:a/b.git", "https://token@github.com/a/b.git", "file:///etc", "--upload-pack=x"])
+	const short = { "~/a": "octo-cat/hello.js", "~/b": { url: "a/b.git", branch: "x" } };
+	assert.deepEqual(
+		checked({ ...least, repos: short }, "/").repos.map(({ url }) => url),
+		["https://github.com/octo-cat/hello.js.git", "https://github.com/a/b.git"],
+	);
+	for (const url of [
+		"a",
+		"a/b/c",
+		"../b",
+		"git@github.com:a/b.git",
+		"https://token@github.com/a/b.git",
+		"file:///etc",
+		"--upload-pack=x",
+	])
 		assert.throws(() => checked({ ...least, repos: { "~/x": url } }, "/"), /public repository/);
 	assert.throws(() => checked({ ...least, repos: { "/etc/x": "https://github.com/a/b" } }, "/"), /below ~/);
 });

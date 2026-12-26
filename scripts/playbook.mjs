@@ -64,11 +64,13 @@ export function checked(raw, folder) {
 		const repo = typeof given === "string" ? { url: given } : (given ?? {});
 		known(`repos ${path}: `, repo, ["url", "branch"]);
 		need(below(path), `repos ${path}: a path below ~`);
-		const url = URL.canParse(repo.url ?? "") ? new URL(repo.url) : undefined;
+		// `owner/name` is GitHub's.
+		const address = String(repo.url ?? "").replace(/^([\w-]+\/[\w.-]+?)(\.git)?$/, "https://github.com/$1.git");
+		const url = URL.canParse(address) ? new URL(address) : undefined;
 		const open = url?.protocol === "https:" && url.username === "" && url.password === "";
-		need(open, `repos ${path}: the https address of a public repository`);
+		need(open, `repos ${path}: owner/name on GitHub, or the https address of a public repository`);
 		need(repo.branch === undefined || /^\w[\w./-]*$/.test(repo.branch), `repos ${path}: branch is a branch's name`);
-		return { path: place(path).replace(/\/+$/, ""), url: repo.url, branch: repo.branch };
+		return { path: place(path).replace(/\/+$/, ""), url: address, branch: repo.branch };
 	});
 
 	const files = Object.entries(raw.files ?? {}).map(([path, given]) => {
