@@ -63,6 +63,9 @@ const list = (args) => rows(JSON.parse(ask([...args, "--json"])));
 /** What the playbook's repositories need (`repos.mjs`); with `sync`, cloned and pulled. */
 const repositories = (sync) => (book.repos.length === 0 ? [] : remote({ repos: book.repos, sync }, "repos.mjs"));
 
+/** What the playbook's plugins need (`plugins.mjs`), after doing `step` (`remove`, `install`, `reload`) when given. */
+const plugins = (step) => remote({ wanted: book.plugins, step }, "plugins.mjs");
+
 /** Runs `file` on the Sprite with `input`; its answer. */
 function remote(input, file = "remote.mjs") {
 	const script = `const input = ${JSON.stringify(input)};\n${readFileSync(join(ROOT, "scripts", file), "utf8")}`;
@@ -117,6 +120,7 @@ function look() {
 			dropped: [],
 			labels: book.labels,
 			repos: book.repos.map(({ path }) => ({ path, does: "clone" })),
+			plugins: { install: book.plugins, remove: [], extra: [] },
 			extra: [],
 			stale: [],
 			missing: wanted,
@@ -145,6 +149,7 @@ function look() {
 		extra: has.filter((label) => !book.labels.includes(label)),
 		spend: book.spendLimit !== undefined && info.spend_limit?.amount_cents !== Math.round(book.spendLimit * 100),
 		repos: repositories(false),
+		plugins: book.plugins.length + live.plugins.length === 0 ? { install: [], remove: [], extra: [] } : plugins(),
 		stale: automations.filter((one) => !wanted.some((other) => same(one, other))),
 		missing: wanted.filter((one) => !automations.some((other) => same(other, one))),
 		live: live.files,
@@ -161,6 +166,8 @@ function show(now, inFull) {
 	for (const { path } of now.changed)
 		lines.push(`write ${path}${now.drifted.some((file) => file.path === path) ? "  (CHANGED ON THE SPRITE)" : ""}`);
 	for (const { path, does } of now.repos) if (does === "clone" || does === "pull") lines.push(`${does} ${path}`);
+	for (const source of now.plugins.install) lines.push(`install plugin ${source}`);
+	for (const key of now.plugins.remove) lines.push(`remove plugin ${key.replace(/^dir:/, "")}`);
 	for (const { name } of now.stale)
 		if (!now.missing.some((one) => one.name === name)) lines.push(`remove schedule ${name}`);
 	for (const { name, when } of now.missing) lines.push(`schedule ${name}: ${when}`);
@@ -170,6 +177,8 @@ function show(now, inFull) {
 			: `${sprite}:\n${lines.map((line) => `  ${line}`).join("\n")}`,
 	);
 	for (const { path, problem } of now.repos) if (problem) console.log(`  note: ${path} is left as it is: ${problem}`);
+	for (const key of now.plugins.extra)
+		console.log(`  note: plugin ${key.replace(/^dir:/, "")} was installed by other means; it is left there`);
 	for (const label of now.extra)
 		console.log(`  note: label ${label} is on the Sprite and not in the playbook; it is left there`);
 	for (const path of now.dropped)
@@ -253,11 +262,29 @@ async function apply(overwrite) {
 			fly(["spend-limit", "set", ...TARGET, String(book.spendLimit)]);
 		if (now.code) install();
 		// Before the files: one may go in a clone, and git clones into no folder with something in it.
+		const pulled = [];
 		for (const { path, does, problem } of repositories(true))
-			if (does !== "none")
+			if (does !== "none") {
+				if (does === "pull") pulled.push(`${path}/`);
 				console.log(problem ? `✗ ${path}: ${problem}` : `✓ ${does === "clone" ? "Cloned" : "Pulled"} ${path}`);
-		remote({ write: now.changed, all: files, hooks: Object.keys(triggers.hooks), code: codeHash() });
+			}
+		const tell = ({ does }) => {
+			for (const { what, name, problem } of does)
+				console.log(problem ? `✗ Plugin ${name} not ${what}: ${problem}` : `✓ Plugin ${what}: ${name}`);
+		};
+		// Before what was applied is written anew: that says which plugins the playbook had.
+		if (now.plugins.remove.length > 0) tell(plugins("remove"));
+		remote({
+			write: now.changed,
+			all: files,
+			hooks: Object.keys(triggers.hooks),
+			code: codeHash(),
+			plugins: book.plugins,
+		});
 		if (now.code) startServices();
+		if (now.plugins.install.length > 0) tell(plugins("install"));
+		// Pi takes up new code in a folder only when told.
+		if (book.plugins.some((source) => pulled.some((path) => `${source}/`.startsWith(path)))) tell(plugins("reload"));
 		for (const { name } of now.stale) fly(["automations", "delete", ...TARGET, name, "--yes"]);
 		for (const { name, argv } of now.missing) {
 			const { schedule } = triggers.cron[name.slice(PREFIX.length)];

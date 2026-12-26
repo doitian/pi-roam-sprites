@@ -47,6 +47,8 @@ webhook secrets, and files agents wrote.
 - What you take out: a schedule, rule or webhook stops (its Fly automation is removed, one made by hand for a job too); a file, label or project stays on the Sprite.
 - `repos` clones public repositories (`owner/name` on GitHub, or an https address) when they are missing, and pulls them at each `mise run apply`. A pull only moves
   forward: a clone with changes or commits of its own is left as it is, with a note.
+- `plugins` installs Pi Roam plugins, from a folder (such as one in `repos`), npm or git. One you take out is removed, its data
+  stays; one installed in Pi by hand is left alone. After a pull, Pi loads a folder plugin's new code.
 - `mise run sessions` lists Pi's sessions, `mise run sessions delete <id>…` deletes them for good.
   `mise run projects delete <name>` deletes an empty project.
 - `PLAYBOOK=playbook/other.yaml mise run apply` works on another Sprite.

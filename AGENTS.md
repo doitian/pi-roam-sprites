@@ -1,7 +1,8 @@
 # Working here
 
 This repository runs a Pi Roam server on a Fly.io Sprite. **`playbook/playbook.yaml` is the source of truth for the
-person's own Sprite**: its name, labels, spend limit, projects, files, schedules, GitHub rules and webhooks.
+person's own Sprite**: its name, labels, spend limit, projects, repositories, files, plugins, schedules, GitHub
+rules and webhooks.
 
 When the person asks for a change to their Sprite ("run it at 7", "add a webhook", "tell the bookmark job to …", "add a
 label"), change the playbook and apply it. Don't change the Sprite by hand (`fly sprites`, a shell there, its files): the
@@ -20,8 +21,8 @@ next apply would undo it, or stop because of it.
 6. Say what changed, and when it counts: a prompt from the next event, a schedule from its next time.
 
 Ask first when the change isn't what they asked for word by word, and before anything that costs or can't be undone: a new
-Sprite, another `sprite` or `org` (that makes a second Sprite and leaves the old one running), a higher `spendLimit`,
-`authors: ["*"]`.
+Sprite, another `sprite` or `org` (that makes a second Sprite and leaves the old one running), a higher `spendLimit`, a
+plugin they didn't name (it runs with all Pi can reach), `authors: ["*"]`.
 
 **"CHANGED ON THE SPRITE"**: someone, maybe an agent there, edited a file the playbook manages. `apply` stops and changes
 nothing. Show the person the difference (`mise run diff`), bring what they want to keep into the playbook, and only then
@@ -42,6 +43,7 @@ nothing. Show the person the difference (`mise run diff`), bring what they want 
 | `projects` | Pi's projects: `name` (`a/b`: b in a) and `folder`. Made when missing, never deleted |
 | `repos` | path on the Sprite: a public repository, `owner/name` on GitHub or its https address, or `{ url, branch }`. Each apply clones or pulls it, forward only. Private ones aren't supported |
 | `files` | path on the Sprite (`~/…`): the text, or `{ from: <file in playbook/>, mode: "0600" }` |
+| `plugins` | Pi Roam plugins: `~/<folder>` (one from `repos`), `npm:…` or `git:…`. Taken out: removed from Pi, its data kept |
 | `cron.<name>` | `schedule` (five fields) and a trigger's fields. At most 10. |
 | `github[]` | `repos`, `events`, maybe `authors`, and a trigger's fields |
 | `hooks.<name>` | a trigger's fields; called at `/hook/<name>` |

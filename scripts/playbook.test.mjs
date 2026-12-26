@@ -66,6 +66,16 @@ it("takes public repositories only, at a path below ~", () => {
 	assert.throws(() => checked({ ...least, repos: { "/etc/x": "https://github.com/a/b" } }, "/"), /below ~/);
 });
 
+it("takes plugins from folders, npm and git", () => {
+	const plugins = ["~/code/x/plugins/y", "npm:@acme/tool@1.2.0", "git:github.com/a/b"];
+	assert.deepEqual(checked({ ...least, plugins }, "/").plugins, [
+		"/home/sprite/code/x/plugins/y",
+		...plugins.slice(1),
+	]);
+	for (const source of ["y", "/etc/y", "--yes", "~/../y", "npm:a b"])
+		assert.throws(() => checked({ ...least, plugins: [source] }, "/"), /is no ~\/folder/);
+});
+
 it("reads prompts from files beside the playbook", () => {
 	const folder = mkdtempSync(join(tmpdir(), "playbook-"));
 	writeFileSync(join(folder, "rules.md"), "# Rules\n\nBe brief.\n");

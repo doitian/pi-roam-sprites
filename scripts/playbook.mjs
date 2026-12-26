@@ -17,6 +17,7 @@ const TOP = [
 	"projects",
 	"repos",
 	"files",
+	"plugins",
 	"github",
 	"hooks",
 	"cron",
@@ -73,6 +74,13 @@ export function checked(raw, folder) {
 		return { path: place(path).replace(/\/+$/, ""), url: address, branch: repo.branch };
 	});
 
+	const plugins = (raw.plugins ?? []).map((source) => place(source));
+	for (const source of plugins)
+		need(
+			/^(npm|git):\S+$/.test(source) || (below(source) && !/\/$/.test(source)),
+			`plugins: ${source} is no ~/folder, npm:… or git:…`,
+		);
+
 	const files = Object.entries(raw.files ?? {}).map(([path, given]) => {
 		const file = typeof given === "string" ? { text: given } : (given ?? {});
 		known(`files ${path}: `, file, ["text", "from", "mode"]);
@@ -122,7 +130,7 @@ export function checked(raw, folder) {
 	need(validZone(triggers.timezone), `timezone: ${triggers.timezone} is none, such as Europe/London`);
 	problems.push(...problemsOf(triggers));
 	if (problems.length > 0) throw new Error(`The playbook:\n${problems.map((problem) => `- ${problem}`).join("\n")}`);
-	return { org: raw.org, sprite, labels, spendLimit: raw.spendLimit, projects, repos, files, triggers };
+	return { org: raw.org, sprite, labels, spendLimit: raw.spendLimit, projects, repos, files, plugins, triggers };
 }
 
 function validZone(timeZone) {

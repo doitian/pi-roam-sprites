@@ -36,6 +36,11 @@ files:
   #   from: morning/report.py
   #   mode: "0755"
 
+# Pi Roam plugins: a folder on the Sprite (from `repos` above), npm:<package>[@<version>] or git:<host>/<path>[@<ref>].
+# A plugin runs as Pi itself, with all it can reach: install what you trust.
+plugins: []
+#  - ~/codebase/example/plugins/some-plugin
+
 # What every trigger may say:
 #   prompt         sent with each event (required): the text, or { from: morning/prompt.md }
 #   initialPrompt  sent before it: once in a session that has a name, each time without `session`

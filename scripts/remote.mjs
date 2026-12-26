@@ -1,5 +1,5 @@
 // Runs on the Sprite, sent there by `roam.mjs` with `input` before it. Reads or writes the files the playbook manages,
-// and keeps what was applied (`~/.roam-sprite/applied.json`: the code's hash and each file's), so that a change made on
+// and keeps what was applied (`~/.roam-sprite/applied.json`: the code's hash, each file's, and the plugins), so that a change made on
 // the Sprite since is seen before it is written over.
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -18,13 +18,21 @@ function put(path, text, mode) {
 	renameSync(`${path}.new`, path);
 }
 
-const applied = json(APPLIED, { code: null, files: {} });
+const applied = json(APPLIED, { code: null, files: {}, plugins: [] });
 if (input.write === undefined) {
 	const files = Object.fromEntries(
 		input.paths.filter((path) => existsSync(path)).map((path) => [path, readFileSync(path, "utf8")]),
 	);
 	const changed = Object.keys(files).filter((path) => hash(files[path]) !== applied.files[path]);
-	console.log(JSON.stringify({ code: applied.code, managed: Object.keys(applied.files), files, changed }));
+	console.log(
+		JSON.stringify({
+			code: applied.code,
+			managed: Object.keys(applied.files),
+			plugins: applied.plugins ?? [],
+			files,
+			changed,
+		}),
+	);
 } else {
 	mkdirSync(STATE, { recursive: true, mode: 0o700 });
 	for (const { path, text, mode } of input.write) put(path, text, mode);
@@ -38,7 +46,11 @@ if (input.write === undefined) {
 	put(
 		APPLIED,
 		JSON.stringify(
-			{ code: input.code, files: Object.fromEntries(input.all.map(({ path, text }) => [path, hash(text)])) },
+			{
+				code: input.code,
+				plugins: input.plugins,
+				files: Object.fromEntries(input.all.map(({ path, text }) => [path, hash(text)])),
+			},
 			null,
 			2,
 		),
