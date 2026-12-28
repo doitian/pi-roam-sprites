@@ -89,5 +89,9 @@ if (typeof input !== "undefined") {
 			for (const text of input.wanted) if (text.startsWith("/")) dependencies(text);
 			pi("apply");
 		});
-	console.log(JSON.stringify({ ...plan, does }));
+	// A folder whose package.json changed is taken up at Pi's next start only.
+	const restart = listed().filter(
+		({ source, state }) => input.wanted.map(keyOf).includes(source) && state.kind === "deps_changed",
+	);
+	console.log(JSON.stringify({ ...plan, does, restart: restart.map(({ label }) => label) }));
 }

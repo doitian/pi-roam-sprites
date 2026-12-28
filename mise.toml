@@ -30,6 +30,11 @@ description = "The Sprite's state and its Radius sign-in (wakes it)"
 depends = ["install"]
 run = "node scripts/roam.mjs status"
 
+[tasks.restart]
+description = "Restart Pi Roam on the Sprite: interrupts agents at work"
+depends = ["install"]
+run = "node scripts/roam.mjs restart"
+
 [tasks.models]
 description = "List the models a trigger may name"
 depends = ["install"]

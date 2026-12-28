@@ -3,7 +3,7 @@
 //
 //   roam.mjs diff                 what applying would change
 //   roam.mjs apply [--overwrite]  makes the Sprite as the playbook says; safe to run again
-//   roam.mjs login | status | secrets | models | connectors | upgrade | sessions [delete <id>…] | projects delete <name>
+//   roam.mjs login | restart | status | secrets | models | connectors | upgrade | sessions [delete <id>…] | projects delete <name>
 //
 // `apply` stops when a file it manages was changed on the Sprite since: bring that into the playbook, or `--overwrite`.
 // Pi Roam restarts only when the code in this repository changed.
@@ -314,6 +314,9 @@ async function apply(overwrite) {
 /** Says what only a person can do yet. */
 async function remaining() {
 	const todo = [];
+	if (book.plugins.length > 0)
+		for (const label of plugins().restart)
+			todo.push(`restart Pi for the new ${label}, when no agent is at work: mise run restart`);
 	const { status } = JSON.parse(await gate("status"));
 	if (status !== "signedIn") todo.push("sign Pi in to Radius: mise run login");
 	const offered = (await gate("models"))
@@ -366,6 +369,9 @@ switch (command) {
 			throw new Error("usage: roam.mjs sessions [delete <id>…], each id whole as the list shows it");
 		run([`node ${GATE} sessions`, ...args].join(" "));
 		break;
+	case "restart":
+		fly(["services", "restart", ...TARGET, "roam"]);
+		break;
 	case "status":
 		fly(["info", ...TARGET]);
 		run(`node ${GATE} status`);
@@ -379,7 +385,7 @@ switch (command) {
 		break;
 	default:
 		console.error(
-			"usage: roam.mjs diff | apply [--overwrite] | login | status | secrets | models | connectors | upgrade | sessions [delete <id>…] | projects delete <name>",
+			"usage: roam.mjs diff | apply [--overwrite] | login | restart | status | secrets | models | connectors | upgrade | sessions [delete <id>…] | projects delete <name>",
 		);
 		process.exitCode = 1;
 }
