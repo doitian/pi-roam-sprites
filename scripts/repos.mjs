@@ -1,7 +1,8 @@
 // The playbook's public repositories: cloned when missing, pulled when there. Sent to the Sprite by `roam.mjs` with `input`
-// before it. A pull only moves forward: a clone with work of its own is left as it is, and said.
+// before it. A pull moves forward, or to a history written anew at the origin when the clone has no work of its own. One that has
+// is left as it is, and said.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 /** Runs git; a repository that wants a password is an error, never a question. */
@@ -25,6 +26,20 @@ const works = (run) => {
 	}
 };
 const why = (error) => (error.stderr ?? "").trim().split("\n").pop() || error.message;
+
+/** Whether the clone at `path` only ever followed `ref`: its commit was the origin's once, and no file is changed. */
+function untouched(path, ref) {
+	const log = join(path, ".git", "logs", ref);
+	const were = existsSync(log)
+		? readFileSync(log, "utf8")
+				.split("\n")
+				.flatMap((line) => line.split(" ", 2))
+		: [];
+	return (
+		were.includes(git(["rev-parse", "HEAD"], path)) &&
+		git(["status", "--porcelain", "--untracked-files=no"], path) === ""
+	);
+}
 
 /** What `repo` ({ path, url, branch }) needs: `clone`, `pull`, `none`, or a `problem` in words. */
 export function stateOf({ path, url, branch }) {
@@ -60,7 +75,13 @@ export function sync(repo) {
 			const wanted = branch ?? now;
 			git(["fetch", "--quiet", "origin", `+refs/heads/${wanted}:refs/remotes/origin/${wanted}`], path);
 			if (now !== wanted) git(["switch", "--quiet", wanted], path);
-			git(["merge", "--quiet", "--ff-only", `refs/remotes/origin/${wanted}`], path);
+			const theirs = `refs/remotes/origin/${wanted}`;
+			if (!works(() => git(["merge", "--quiet", "--ff-only", theirs], path))) {
+				if (!untouched(path, theirs)) throw new Error("it has changes or commits of its own");
+				// Refuses to write over a file Git doesn't know.
+				git(["switch", "--quiet", "-C", wanted, "--no-track", theirs], path);
+				git(["branch", "--quiet", `--set-upstream-to=origin/${wanted}`], path);
+			}
 		}
 		return state;
 	} catch (error) {

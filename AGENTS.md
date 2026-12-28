@@ -41,7 +41,7 @@ nothing. Show the person the difference (`mise run diff`), bring what they want 
 | `spendLimit` | US dollars a month |
 | `timezone` | of all schedules, such as `Asia/Shanghai` |
 | `projects` | Pi's projects: `name` (`a/b`: b in a) and `folder`. Made when missing, never deleted |
-| `repos` | path on the Sprite: a public repository, `owner/name` on GitHub or its https address, or `{ url, branch }`. Each apply clones or pulls it, forward only. Private ones aren't supported |
+| `repos` | path on the Sprite: a public repository, `owner/name` on GitHub or its https address, or `{ url, branch }`. Each apply clones or pulls it, never over work done in the clone. Private ones aren't supported |
 | `files` | path on the Sprite (`~/…`): the text, or `{ from: <file in playbook/>, mode: "0600" }` |
 | `plugins` | Pi Roam plugins: `~/<folder>` (one from `repos`), `npm:…` or `git:…`. Taken out: removed from Pi, its data kept |
 | `cron.<name>` | `schedule` (five fields) and a trigger's fields. At most 10. |

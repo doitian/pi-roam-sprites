@@ -67,6 +67,32 @@ it("takes the branch named, also when it changes", () => {
 	assert.match(stateOf({ ...repo, branch: "gone" }).problem, /no branch gone/);
 });
 
+it("follows a history written anew, but not over work of its own", () => {
+	sync(repo);
+	const anew = (value) => {
+		git(origin, "checkout", "-q", "--orphan", "new");
+		commit(origin, "a", value);
+		git(origin, "branch", "-M", "new", "main");
+	};
+	anew("rewritten");
+	writeFileSync(join(repo.path, "notes"), "untracked");
+	assert.equal(sync(repo).does, "pull");
+	assert.equal(text(), "rewritten");
+	assert.equal(readFileSync(join(repo.path, "notes"), "utf8"), "untracked");
+	assert.equal(stateOf(repo).does, "none");
+	commit(origin, "a", "and on");
+	assert.equal(sync(repo).does, "pull");
+	assert.equal(text(), "and on");
+
+	anew("again");
+	writeFileSync(join(repo.path, "a"), "mine");
+	assert.match(sync(repo).problem, /of its own/);
+	assert.equal(text(), "mine");
+	git(repo.path, "commit", "-qam", "mine");
+	assert.match(sync(repo).problem, /of its own/);
+	assert.equal(text(), "mine");
+});
+
 it("leaves work in a clone alone, and another folder or clone too", () => {
 	sync(repo);
 	writeFileSync(join(repo.path, "a"), "mine");
