@@ -76,6 +76,15 @@ it("takes plugins from folders, npm and git", () => {
 		assert.throws(() => checked({ ...least, plugins: [source] }, "/"), /is no ~\/folder/);
 });
 
+it("takes what to notify of", () => {
+	assert.deepEqual(checked(least, "/").notify, []);
+	assert.deepEqual(checked({ ...least, notify: { pushover: true, on: ["sign-in"] } }, "/").notify, ["sign-in"]);
+	assert.throws(
+		() => checked({ ...least, notify: { on: ["signin"] } }, "/"),
+		/pushover: true[\s\S]*sign-in, failed-job/,
+	);
+});
+
 it("reads prompts from files beside the playbook", () => {
 	const folder = mkdtempSync(join(tmpdir(), "playbook-"));
 	writeFileSync(join(folder, "rules.md"), "# Rules\n\nBe brief.\n");

@@ -18,6 +18,7 @@ const TOP = [
 	"repos",
 	"files",
 	"plugins",
+	"notify",
 	"github",
 	"hooks",
 	"cron",
@@ -81,6 +82,12 @@ export function checked(raw, folder) {
 			`plugins: ${source} is no ~/folder, npm:… or git:…`,
 		);
 
+	known("notify: ", raw.notify, ["pushover", "on"]);
+	const on = raw.notify?.on ?? [];
+	const ofWhat = ["sign-in", "failed-job"];
+	need(raw.notify === undefined || raw.notify.pushover === true, "notify: pushover: true is the one way there is");
+	need(Array.isArray(on) && on.every((one) => ofWhat.includes(one)), `notify: on is a list of ${ofWhat.join(", ")}`);
+
 	const files = Object.entries(raw.files ?? {}).map(([path, given]) => {
 		const file = typeof given === "string" ? { text: given } : (given ?? {});
 		known(`files ${path}: `, file, ["text", "from", "mode"]);
@@ -130,7 +137,18 @@ export function checked(raw, folder) {
 	need(validZone(triggers.timezone), `timezone: ${triggers.timezone} is none, such as Europe/London`);
 	problems.push(...problemsOf(triggers));
 	if (problems.length > 0) throw new Error(`The playbook:\n${problems.map((problem) => `- ${problem}`).join("\n")}`);
-	return { org: raw.org, sprite, labels, spendLimit: raw.spendLimit, projects, repos, files, plugins, triggers };
+	return {
+		org: raw.org,
+		sprite,
+		labels,
+		spendLimit: raw.spendLimit,
+		projects,
+		repos,
+		files,
+		plugins,
+		notify: on,
+		triggers,
+	};
 }
 
 function validZone(timeZone) {

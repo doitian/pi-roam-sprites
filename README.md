@@ -98,6 +98,14 @@ Global. A session already there stays where it is; move it in Pi and events stil
 In GitHub, add a webhook with the address `https://hooks--roam--default--ORG.sprites.app/github` (`mise run apply`
 prints yours), content type `application/json`, and the `github` secret from `mise run secrets`.
 
+## Notices
+
+With `notify` in the playbook, the plugin in Pi tells your phone through Pushover what no agent could: that a model provider
+must be signed in to again (`sign-in`), and that a trigger's job failed or couldn't start (`failed-job`), with why. Each is
+told once, and again only after it was well in between. It looks while the Sprite is awake, so an expired sign-in shows at the next job.
+A notice that can't be sent waits for the next time, a day at most. It goes through a custom MCP connector named Composio, with
+Pushover connected there.
+
 ## How an event travels
 
 The `hooks` service checks the event, writes it to `~/.roam-sprite/inbox/` and answers. It then tells the plugin over a

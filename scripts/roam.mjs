@@ -80,6 +80,11 @@ function remote(input, file = "remote.mjs") {
 const files = [
 	...book.files,
 	{ path: `${HOME}/.roam-sprite/triggers.json`, text: `${JSON.stringify(triggers, null, "\t")}\n`, mode: 0o600 },
+	{
+		path: `${HOME}/.roam-sprite/notify.json`,
+		text: `${JSON.stringify({ on: book.notify, url: `https://http--${sprite}--default--${org}.sprites.app/` }, null, "\t")}\n`,
+		mode: 0o600,
+	},
 	{ path: `${HOME}/.roam-sprite/projects.json`, text: `${JSON.stringify(book.projects, null, "\t")}\n`, mode: 0o600 },
 ];
 

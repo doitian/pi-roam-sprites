@@ -57,20 +57,23 @@ export class Spool {
 	 */
 	async drain(
 		start: (job: Job) => Promise<void>,
-		failed: (job: string, error: unknown) => void,
+		failed: (job: string, error: unknown, last: boolean) => void,
 	): Promise<number | undefined> {
 		for (const name of await this.#waiting()) {
 			const before = this.#failed.get(name);
 			if (before !== undefined && before.due > Date.now()) continue;
 			const from = join(this.#root, "inbox", name);
+			let called = name;
 			try {
-				await start(checked(JSON.parse(await readFile(from, "utf8"))));
+				const job = checked(JSON.parse(await readFile(from, "utf8")));
+				called = job.session ?? job.title;
+				await start(job);
 				await rename(from, join(this.#root, "done", name));
 				this.#failed.delete(name);
 			} catch (error) {
-				failed(name, error);
 				const tries = (before?.tries ?? 0) + 1;
 				const wait = this.#retryMs[tries - 1];
+				failed(called, error, wait === undefined);
 				if (wait !== undefined) {
 					this.#failed.set(name, { tries, due: Date.now() + wait });
 					continue;
@@ -111,6 +114,10 @@ export class Kept<V> {
 
 	constructor(file: string) {
 		this.#file = file;
+	}
+
+	async entries(): Promise<[string, V][]> {
+		return [...(await this.#read())];
 	}
 
 	async get(key: string): Promise<V | undefined> {

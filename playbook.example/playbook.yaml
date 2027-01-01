@@ -41,6 +41,13 @@ files:
 plugins: []
 #  - ~/codebase/example/plugins/some-plugin
 
+# A Pushover notice when a model provider must be signed in to again, and when a trigger's job fails: no agent can tell you
+# of those. Needs a custom MCP connector named Composio (see `labels`), with Pushover connected there.
+#
+# notify:
+#   pushover: true
+#   on: [sign-in, failed-job]
+
 # What every trigger may say:
 #   prompt         sent with each event (required): the text, or { from: morning/prompt.md }
 #   initialPrompt  sent before it: once in a session that has a name, each time without `session`

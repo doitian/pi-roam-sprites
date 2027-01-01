@@ -44,6 +44,7 @@ nothing. Show the person the difference (`mise run diff`), bring what they want 
 | `repos` | path on the Sprite: a public repository, `owner/name` on GitHub or its https address, or `{ url, branch }`. Each apply clones or pulls it, never over work done in the clone. Private ones aren't supported |
 | `files` | path on the Sprite (`~/…`): the text, or `{ from: <file in playbook/>, mode: "0600" }` |
 | `plugins` | Pi Roam plugins: `~/<folder>` (one from `repos`), `npm:…` or `git:…`. Taken out: removed from Pi, its data kept |
+| `notify` | `{ pushover: true, on: [sign-in, failed-job] }`: a notice on the phone when a provider's sign-in ended or a job failed. Through the Composio connector |
 | `cron.<name>` | `schedule` (five fields) and a trigger's fields. At most 10. |
 | `github[]` | `repos`, `events`, maybe `authors`, and a trigger's fields |
 | `hooks.<name>` | a trigger's fields; called at `/hook/<name>` |

@@ -1,10 +1,12 @@
 // The plugin on a real server: a queued job becomes a session whose agent has the input, once.
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
-import { request } from "node:http";
+import { createServer, request } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, it } from "node:test";
+import { afterEach, beforeEach, it, mock } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
@@ -36,7 +38,12 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { offered } from "../plugin/model.ts";
+import { Notifier } from "../plugin/notify.ts";
 import { inputOf, Spool } from "../plugin/spool.ts";
+
+// The plugin reads these once, as it loads.
+process.env.ROAM_SPRITE_WATCH_MS = "200";
+process.env.ROAM_SPRITE_SETTLE_MS = "3000";
 
 const PLUGIN = fileURLToPath(new URL("../plugin", import.meta.url));
 
@@ -332,6 +339,114 @@ it("lists the sessions, archived ones too, and deletes one by its id and nothing
 	await ask(`/sessions/delete/${await idOf("a")}`);
 	assert.equal((await ask("/projects/delete/bots")).text, '"bots"');
 	assert.match((await ask("/projects/delete/bots")).text, /no project/);
+});
+
+/** A Composio that takes notices, or refuses them while `down`. */
+async function composio() {
+	const taken: Record<string, string>[] = [];
+	const state = { down: false };
+	const server = createServer(async (incoming, answer) => {
+		let body = "";
+		for await (const part of incoming) body += part;
+		const { parameters } = JSON.parse(body).params.arguments;
+		if (!state.down)
+			taken.push(
+				Object.fromEntries(parameters.map((one: { name: string; value: string }) => [one.name, one.value])),
+			);
+		const text = JSON.stringify({ successful: true, data: { data: { status: state.down ? 0 : 1 } } });
+		answer.end(`event: message\ndata: ${JSON.stringify({ result: { content: [{ type: "text", text }] } })}\n\n`);
+	});
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+	process.env.ROAM_SPRITE_MCP = join(root, "mcp.json");
+	await writeFile(process.env.ROAM_SPRITE_MCP, JSON.stringify({ mcpServers: { composio: { url } } }));
+	return { taken, state, close: () => server.close() };
+}
+
+it("tells of a job whose run failed, once, and not of one that went well", async () => {
+	await t.close(context);
+	t = await testServer({ plugins: [PLUGIN, TEST_MODEL_PROVIDER] }, context);
+	const phone = await composio();
+	try {
+		await testModelProvider(t, { workspace: await piOf(), by: await owner(t, context), script: ["ok"] }, context);
+		await waitFor(async () => (await t.host.root(offered, context)).length === 2);
+		await writeFile(
+			join(root, "notify.json"),
+			JSON.stringify({ on: ["sign-in", "failed-job"], url: "https://pi.example/" }),
+		);
+		await put("good.json", { id: "good", from: "x", title: "x", text: "x", session: "Good", model: "faux-1" });
+		await waitFor(async () => (await names("done")).includes("good.json"));
+		// No model is chosen, so its run fails.
+		await put("bad.json", { id: "bad", from: "x", title: "x", text: "x", session: "Bad" });
+		await waitFor(async () => phone.taken.length > 0);
+		await waitFor(async () => (await readFile(join(root, "watched.json"), "utf8")) === "[]");
+		await sleep(600);
+		assert.deepEqual(
+			phone.taken.map(({ title, url }) => [title, url]),
+			[["Bad failed", "https://pi.example/"]],
+		);
+		assert.match(phone.taken[0]?.message ?? "", /model/i);
+		// A look at a real provider of Pi's goes through, and finds it well.
+		const reported = mock.method(console, "error", () => {});
+		await sleep(600);
+		assert.deepEqual(
+			reported.mock.calls.filter(({ arguments: said }) => String(said).includes("looking for what")),
+			[],
+		);
+		reported.mock.restore();
+	} finally {
+		phone.close();
+	}
+});
+
+/** How every provider stands for a notifier made here. */
+const standing = "signedIn";
+
+it("keeps a notice that can't be sent, and says nothing without notify.json", async () => {
+	const phone = await composio();
+	try {
+		await waitFor(async () => (await names(".")).includes("plugin.sock"));
+		const notifier = new Notifier(root, async () => standing);
+		const look = () => t.host.root((ctx) => notifier.look(ctx), context);
+		await notifier.dropped("Morning", new Error("no"));
+		await look();
+		assert.ok(!(await names(".")).includes("outbox.json"));
+
+		phone.state.down = true;
+		await writeFile(
+			join(root, "notify.json"),
+			JSON.stringify({ on: ["failed-job", "sign-in"], url: "https://pi.example/" }),
+		);
+		await notifier.dropped("Morning", new Error(`Pi offers no model "m" ${"k".repeat(40)}`));
+		await look();
+		assert.equal(phone.taken.length, 0);
+		phone.state.down = false;
+		await waitFor(async () => phone.taken.length === 1);
+		await sleep(500);
+		assert.deepEqual(
+			[phone.taken.length, phone.taken[0]?.title, phone.taken[0]?.message],
+			[1, "Morning couldn't start", 'Pi offers no model "m" …'],
+		);
+	} finally {
+		phone.close();
+	}
+});
+
+it("tells of a provider to sign in to once, and again when it ends anew", async () => {
+	await waitFor(async () => (await names(".")).includes("plugin.sock"));
+	const notifier = new Notifier(root, async () => standing);
+	const waiting = async () => JSON.parse(await readFile(join(root, "outbox.json"), "utf8").catch(() => "[]")).length;
+	await notifier.provider("p", "OpenAI Codex", "signedIn");
+	assert.equal(await waiting(), 0);
+	await notifier.provider("p", "OpenAI Codex", "signInAgain");
+	assert.equal(await waiting(), 1);
+	await rm(join(root, "outbox.json"));
+	await notifier.provider("p", "OpenAI Codex", "signInAgain");
+	assert.equal(await waiting(), 0);
+	await notifier.provider("p", "OpenAI Codex", "signedIn");
+	await notifier.provider("p", "OpenAI Codex", "signInAgain");
+	assert.equal(await waiting(), 1);
 });
 
 it("tries a broken job again later, sets it aside with why, and holds up nobody", async () => {

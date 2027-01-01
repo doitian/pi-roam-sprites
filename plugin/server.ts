@@ -20,17 +20,20 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import {
 	makeWorkspace,
 	OneThing,
 	ServerCommands,
 	ServerRuntime,
 	Things,
+	thingAs,
 	WorkerRunners,
 } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { keepAwake, pageOpen, RENEW_MS } from "./awake.ts";
 import { offered, setModel } from "./model.ts";
+import { Notifier, WATCH_MS } from "./notify.ts";
 import { spritePlugin } from "./plugin.ts";
 import { makeProjects, placeOf } from "./projects.ts";
 import { deleteProject, deleteSession, listSessions } from "./sessions.ts";
@@ -53,6 +56,15 @@ export default defineFacet((host) => {
 		// Set by the gate's `drain` once it queued a job. The socket is open before the queue is first read, so a job
 		// whose `drain` found no socket is read then.
 		const queued = new Signal();
+		const asProvider = thingAs(self, ModelProvider);
+		const notifier = new Notifier(root, async (at, ctx) => {
+			const held = await asProvider(at, ctx);
+			try {
+				return held.info?.value.status ?? "signedIn";
+			} finally {
+				held.release();
+			}
+		});
 
 		self.open(
 			async () => {
@@ -86,10 +98,28 @@ export default defineFacet((host) => {
 		self.onLive(async (ctx) => {
 			for (;;) {
 				const again = await spool.drain(
-					(job) => runtime.value.host.root((root) => start(job, kept, root), ctx),
-					(name, error) => reportError(`sprite: job ${name}`, error, ctx),
+					async (job) => {
+						// Before it is handed over: a run can fail at once.
+						const at = Date.now();
+						const session = await runtime.value.host.root((root) => start(job, kept, root), ctx);
+						await notifier.started(session, job.session ?? job.title, at);
+					},
+					(name, error, last) => {
+						reportError(`sprite: job ${name}`, error, ctx);
+						if (last)
+							notifier.dropped(name, error).catch((why: unknown) => reportError("sprite: a notice", why, ctx));
+					},
 				);
 				await queued.wait(again, ctx.abortSignal);
+			}
+		});
+
+		self.onLive(async (ctx) => {
+			for (;;) {
+				await sleep(WATCH_MS, undefined, { signal: ctx.abortSignal });
+				await runtime.value.host
+					.root((root) => notifier.look(root), ctx)
+					.catch((error: unknown) => reportError("sprite: looking for what to tell", error, ctx));
 			}
 		});
 
@@ -171,8 +201,8 @@ type Memory = {
 	readonly initials: Kept<string[]>;
 };
 
-/** Gives `job` to its session's agent. */
-async function start(job: Job, { names, initials }: Memory, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
+/** Gives `job` to its session's agent; the session. */
+async function start(job: Job, { names, initials }: Memory, ctx: Ctx<PiRoamPrincipal>): Promise<SessionId> {
 	const session = await sessionFor(job, names, ctx);
 	await setModel(session, job, ctx);
 	const had = (await initials.get(session)) ?? [];
@@ -190,6 +220,7 @@ async function start(job: Job, { names, initials }: Memory, ctx: Ctx<PiRoamPrinc
 	// Once the agent has it: a send that failed sends it again.
 	if (job.session === undefined) await names.delete(ownName(job));
 	else if (initial !== undefined) await initials.set(session, [...had, initial]);
+	return session;
 }
 
 /** The name of a job's own session, kept until it has the job: a try after a failed send uses the session made before it. */
